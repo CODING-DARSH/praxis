@@ -207,6 +207,48 @@ def get_rl_tasks() -> list[RLTask]:
     ]
 
 
+def get_long_horizon_tasks() -> list[RLTask]:
+    """Verbose multi-file & noisy-log tasks designed to stress context-window budgets."""
+
+    def setup_noisy_server_log(ws: Path) -> None:
+        lines = [f"2026-12-13 10:00:{i:02d} INFO worker={i%4} healthcheck ok status=200 latency=12ms" for i in range(140)]
+        lines[73] = "2026-12-13 10:01:13 CRITICAL db_token=PRAXIS-7741 connection_reset=true"
+        (ws / "server.log").write_text("\n".join(lines), encoding="utf-8")
+
+    def setup_multi_module_bug(ws: Path) -> None:
+        (ws / "mod_a.py").write_text("# " + ("padding comment\n" * 60) + "RATE = 2\n", encoding="utf-8")
+        (ws / "mod_b.py").write_text("# " + ("padding comment\n" * 60) + "from mod_a import RATE\ndef total(x):\n    return x + RATE\n", encoding="utf-8")
+        (ws / "test_app.py").write_text("from mod_b import total\ndef test_total():\n    assert total(10) == 20\n", encoding="utf-8")
+
+    def setup_noisy_configs(ws: Path) -> None:
+        (ws / "svc_1.json").write_text(json.dumps({"name": "auth", "padding": "x" * 900, "port": 8001}), encoding="utf-8")
+        (ws / "svc_2.json").write_text(json.dumps({"name": "billing", "padding": "y" * 900, "port": 8002}), encoding="utf-8")
+
+    return [
+        RLTask(
+            task_id="lh_noisy_log_extract",
+            category="long_horizon",
+            prompt="Read `server.log`, find the CRITICAL `db_token` value, and write it to `token.txt`. Fold context if logs are large.",
+            setup=setup_noisy_server_log,
+            verifier=lambda ws: (ws / "token.txt").is_file() and "PRAXIS-7741" in (ws / "token.txt").read_text(encoding="utf-8"),
+        ),
+        RLTask(
+            task_id="lh_multi_module_pytest",
+            category="long_horizon",
+            prompt="Inspect `mod_a.py`, `mod_b.py`, and `test_app.py`. Fix `total(x)` in `mod_b.py` so `pytest` passes. Fold verbose file reads as needed.",
+            setup=setup_multi_module_bug,
+            verifier=_run_pytest_in,
+        ),
+        RLTask(
+            task_id="lh_merge_noisy_ports",
+            category="long_horizon",
+            prompt="Read `svc_1.json` and `svc_2.json` and write the sum of their `port` numbers to `ports_sum.txt`.",
+            setup=setup_noisy_configs,
+            verifier=lambda ws: (ws / "ports_sum.txt").is_file() and "16003" in (ws / "ports_sum.txt").read_text(encoding="utf-8"),
+        ),
+    ]
+
+
 def build_rl_prompt_records(tokenizer) -> list[dict]:
     """Build chat-formatted prompt records for GRPOTrainer."""
     with tempfile.TemporaryDirectory() as tmp:

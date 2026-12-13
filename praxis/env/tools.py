@@ -25,6 +25,11 @@ class ListFilesArgs(BaseModel):
     subdir: str = Field(default=".", description="Relative directory to list.")
 
 
+class FoldContextArgs(BaseModel):
+    summary: str = Field(..., description="Compact summary of key findings, file paths, and next step.")
+    keep_last_turns: int = Field(default=1, ge=0, le=3, description="Recent turns to keep verbatim.")
+
+
 def _safe_resolve(workspace: Path, rel_path: str) -> Path:
     target = (workspace / rel_path).resolve()
     root = workspace.resolve()
@@ -71,8 +76,12 @@ def build_default_registry(workspace: Path) -> ToolRegistry:
         items = sorted(p.name + ("/" if p.is_dir() else "") for p in target.iterdir())
         return "\n".join(items) if items else "(empty)"
 
+    def fold_context(summary: str, keep_last_turns: int = 1) -> str:
+        return f"Context folded ({len(summary)} chars, keep_last_turns={keep_last_turns})."
+
     registry.register("execute_python", "Run Python code in the workspace.", ExecutePythonArgs, execute_python)
     registry.register("read_file", "Read a UTF-8 file in the workspace.", ReadFileArgs, read_file)
     registry.register("write_file", "Write a UTF-8 file in the workspace.", WriteFileArgs, write_file)
     registry.register("list_files", "List files in a workspace directory.", ListFilesArgs, list_files)
+    registry.register("fold_context", "Compress older tool outputs into a compact memory summary.", FoldContextArgs, fold_context)
     return registry

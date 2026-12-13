@@ -1,0 +1,12 @@
+# Long-Horizon Context-Budget Evaluation Config
+backend: "hf"
+model_name: "Qwen/Qwen2.5-1.5B"
+adapter_path: "darshvit20/praxis-grpo-1.5b"
+suite: "long_horizon"
+context_policy: "fold" # "none" | "fifo" | "fold"
+max_context_tokens: 1536
+
+max_turns: 10
+temperature: 0.0
+max_new_tokens: 256
+output_path: "outputs/eval_long_horizon.jsonl"

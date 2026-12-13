@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from praxis.env.context import apply_context_fold, apply_fifo_truncation, estimate_tokens
 from praxis.env.registry import parse_tool_calls
-from praxis.env.tasks import build_system_prompt
+from praxis.env.tasks import build_system_prompt, get_long_horizon_tasks
 from praxis.env.tools import build_default_registry
 from praxis.serving.client import ModelClient
 
@@ -123,7 +124,13 @@ def _default_benchmark_tasks() -> list[EvalTask]:
     ]
 
 
-def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> dict:
+def evaluate_task(
+    client: ModelClient,
+    task: EvalTask,
+    max_turns: int = 8,
+    context_policy: str = "fold",
+    max_context_tokens: int | None = None,
+) -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
         ws = Path(tmpdir)
         task.setup(ws)
@@ -136,10 +143,22 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
 
         tool_calls_count = 0
         tool_errors = 0
+        fold_calls = 0
         recovered = False
         had_prior_error = False
+        overflowed = False
+        peak_tokens = estimate_tokens(messages)
 
         for _ in range(max_turns):
+            cur_tokens = estimate_tokens(messages)
+            peak_tokens = max(peak_tokens, cur_tokens)
+            if max_context_tokens and cur_tokens > max_context_tokens:
+                if context_policy == "fifo":
+                    messages = apply_fifo_truncation(messages, max_context_tokens)
+                else:
+                    overflowed = True
+                    break
+
             reply = client.generate(messages, tools=None)
             messages.append({"role": "assistant", "content": reply})
 
@@ -157,9 +176,20 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
                     recovered = True
                     had_prior_error = False
 
-                messages.append({"role": "tool", "name": call["name"], "content": obs})
+                if ok and call["name"] == "fold_context" and context_policy == "fold":
+                    fold_calls += 1
+                    args = call.get("arguments", {})
+                    messages = apply_context_fold(
+                        messages,
+                        summary=str(args.get("summary", "")),
+                        keep_last_turns=int(args.get("keep_last_turns", 1)),
+                    )
+                else:
+                    messages.append({"role": "tool", "name": call["name"], "content": obs})
 
-        passed = task.verifier(ws)
+            peak_tokens = max(peak_tokens, estimate_tokens(messages))
+
+        passed = (not overflowed) and task.verifier(ws)
         return {
             "task_id": task.task_id,
             "category": task.category,
@@ -167,13 +197,33 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
             "tool_calls": tool_calls_count,
             "tool_errors": tool_errors,
             "recovered": recovered,
+            "fold_calls": fold_calls,
+            "peak_tokens": peak_tokens,
+            "overflowed": overflowed,
         }
 
 
 def run_eval(cfg: dict) -> None:
     client = ModelClient(cfg)
-    tasks = _default_benchmark_tasks()
-    results = [evaluate_task(client, t, max_turns=cfg.get("max_turns", 8)) for t in tasks]
+    suite = cfg.get("suite", "default")
+    if suite == "long_horizon":
+        tasks = [
+            EvalTask(t.task_id, t.category, t.prompt, t.verifier, t.setup)
+            for t in get_long_horizon_tasks()
+        ]
+    else:
+        tasks = _default_benchmark_tasks()
+
+    results = [
+        evaluate_task(
+            client,
+            t,
+            max_turns=cfg.get("max_turns", 8),
+            context_policy=cfg.get("context_policy", "fold"),
+            max_context_tokens=cfg.get("max_context_tokens"),
+        )
+        for t in tasks
+    ]
 
     out_path = Path(cfg.get("output_path", "outputs/eval_results.jsonl"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -183,4 +233,8 @@ def run_eval(cfg: dict) -> None:
 
     pass_rate = sum(r["passed"] for r in results) / max(len(results), 1)
     avg_calls = sum(r["tool_calls"] for r in results) / max(len(results), 1)
-    print(f"Evaluated {len(results)} tasks | Pass@1: {pass_rate:.1%} | Avg tool calls: {avg_calls:.1f} | Saved to {out_path}")
+    avg_peak = sum(r["peak_tokens"] for r in results) / max(len(results), 1)
+    print(
+        f"Evaluated {len(results)} tasks ({suite}) | Pass@1: {pass_rate:.1%} | "
+        f"Avg calls: {avg_calls:.1f} | Avg peak tokens: {avg_peak:.0f} | Saved to {out_path}"
+    )
