@@ -60,8 +60,9 @@ def test_xlam_adapter_to_trl() -> None:
     traj = adapt_xlam(row, 0)
     assert traj is not None
     rec = to_trl_record(traj)
-    assert len(rec["messages"]) == 2
-    assert "<tool_call>" in rec["messages"][1]["content"]
+    assert len(rec["messages"]) == 3
+    assert rec["messages"][0]["role"] == "system"
+    assert "<tool_call>" in rec["messages"][2]["content"]
 
 
 def test_base_chat_template_renders_tools_and_turns() -> None:

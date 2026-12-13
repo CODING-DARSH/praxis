@@ -68,6 +68,24 @@ def _extract_tools_json(sys_text: str) -> list[dict[str, Any]]:
         return []
 
 
+def _normalize_parameters(params: Any) -> dict[str, Any]:
+    """Normalize tool parameters into a uniform Arrow-safe JSON schema."""
+    if not isinstance(params, dict):
+        return {"type": "object", "properties": {}, "required": []}
+    props_raw = params.get("properties")
+    props: dict[str, dict[str, str]] = {}
+    if isinstance(props_raw, dict):
+        for k, v in props_raw.items():
+            if isinstance(v, dict):
+                props[str(k)] = {
+                    "type": str(v.get("type", "string")),
+                    "description": str(v.get("description", "")),
+                }
+    req_raw = params.get("required")
+    req = [str(r) for r in req_raw] if isinstance(req_raw, list) else []
+    return {"type": "object", "properties": props, "required": req}
+
+
 def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
     """Convert Team-ACE/ToolACE row into canonical Trajectory, requiring at least one tool call."""
     try:
@@ -76,7 +94,7 @@ def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
             ToolDefinition(
                 name=t["name"],
                 description=t.get("description", ""),
-                parameters=t.get("parameters", {}),
+                parameters=_normalize_parameters(t.get("parameters", {})),
             )
             for t in _extract_tools_json(sys_text)
         ]
@@ -139,8 +157,20 @@ def adapt_xlam(row: dict[str, Any], idx: int) -> Trajectory | None:
 
 
 def to_trl_record(traj: Trajectory) -> dict[str, Any]:
-    """Serialize canonical Trajectory to TRL conversational tool-calling format."""
+    """Serialize canonical Trajectory to TRL conversational format with tools in system turn."""
     serialized_msgs: list[dict[str, Any]] = []
+    if traj.tools:
+        tools_block = "\n".join(json.dumps(t.model_dump()) for t in traj.tools)
+        serialized_msgs.append(
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful assistant with access to tools.\n\n"
+                    f"Available tools:\n{tools_block}\n\n"
+                    'To call a tool, wrap JSON in <tool_call>{"name": ..., "arguments": {...}}</tool_call>.'
+                ),
+            }
+        )
     for m in traj.messages:
         if m.tool_calls:
             calls_text = "\n".join(
@@ -155,7 +185,6 @@ def to_trl_record(traj: Trajectory) -> dict[str, Any]:
     return {
         "task_id": traj.task_id,
         "source": traj.source,
-        "tools": [t.model_dump() for t in traj.tools],
         "messages": serialized_msgs,
     }
 
