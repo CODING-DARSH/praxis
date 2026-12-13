@@ -77,7 +77,16 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
         ws = Path(tmpdir)
         task.setup(ws)
         registry = build_default_registry(ws)
-        messages = [{"role": "user", "content": task.prompt}]
+        tools_block = "\n".join(json.dumps(s["function"]) for s in registry.schemas())
+        sys_prompt = (
+            "You are a helpful assistant with access to tools.\n\n"
+            f"Available tools:\n{tools_block}\n\n"
+            'To call a tool, wrap JSON in <tool_call>{"name": ..., "arguments": {...}}</tool_call>.'
+        )
+        messages = [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": task.prompt},
+        ]
 
         tool_calls_count = 0
         tool_errors = 0
@@ -85,7 +94,7 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
         had_prior_error = False
 
         for _ in range(max_turns):
-            reply = client.generate(messages, tools=registry.schemas())
+            reply = client.generate(messages, tools=None)
             messages.append({"role": "assistant", "content": reply})
 
             calls = parse_tool_calls(reply)

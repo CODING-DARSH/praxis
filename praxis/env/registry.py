@@ -76,7 +76,7 @@ _TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
 
 def parse_tool_calls(text: str) -> list[dict[str, Any]]:
-    """Extract JSON tool calls wrapped in <tool_call>...</tool_call> tags."""
+    """Extract JSON tool calls from <tool_call> tags or fallback bare JSON objects."""
     calls: list[dict[str, Any]] = []
     for match in _TOOL_CALL_RE.finditer(text):
         try:
@@ -85,4 +85,21 @@ def parse_tool_calls(text: str) -> list[dict[str, Any]]:
                 calls.append(payload)
         except json.JSONDecodeError:
             continue
+    if calls:
+        return calls
+
+    # Fallback: extract first valid {"name": ..., "arguments": ...} JSON object (e.g. if special tag was garbled).
+    decoder = json.JSONDecoder()
+    idx = 0
+    while idx < len(text):
+        pos = text.find("{", idx)
+        if pos == -1:
+            break
+        try:
+            payload, end = decoder.raw_decode(text, pos)
+            if isinstance(payload, dict) and "name" in payload and "arguments" in payload:
+                return [payload]
+            idx = end
+        except json.JSONDecodeError:
+            idx = pos + 1
     return calls

@@ -54,11 +54,20 @@ class ModelClient:
             add_generation_prompt=True,
         )
         inputs = self.tokenizer(prompt_text, return_tensors="pt").to(self.model.device)
+        eos_ids = [self.tokenizer.eos_token_id] if self.tokenizer.eos_token_id is not None else []
+        im_end_id = self.tokenizer.convert_tokens_to_ids("<|im_end|>")
+        if isinstance(im_end_id, int) and im_end_id not in eos_ids:
+            eos_ids.append(im_end_id)
+
         output_ids = self.model.generate(
             **inputs,
             max_new_tokens=self.max_new_tokens,
             do_sample=self.temperature > 0,
             temperature=self.temperature if self.temperature > 0 else None,
+            eos_token_id=eos_ids or None,
         )
         new_tokens = output_ids[0][inputs["input_ids"].shape[-1]:]
-        return self.tokenizer.decode(new_tokens, skip_special_tokens=True)
+        decoded = self.tokenizer.decode(new_tokens, skip_special_tokens=False)
+        for tok in ("<|im_end|>", "<|endoftext|>"):
+            decoded = decoded.replace(tok, "")
+        return decoded.strip()
