@@ -59,13 +59,21 @@ class ModelClient:
         if isinstance(im_end_id, int) and im_end_id not in eos_ids:
             eos_ids.append(im_end_id)
 
-        output_ids = self.model.generate(
+        gen_kwargs = dict(
             **inputs,
             max_new_tokens=self.max_new_tokens,
             do_sample=self.temperature > 0,
             temperature=self.temperature if self.temperature > 0 else None,
             eos_token_id=eos_ids or None,
         )
+        try:
+            output_ids = self.model.generate(
+                **gen_kwargs,
+                tokenizer=self.tokenizer,
+                stop_strings=["</tool_call>"],
+            )
+        except TypeError:
+            output_ids = self.model.generate(**gen_kwargs)
         new_tokens = output_ids[0][inputs["input_ids"].shape[-1]:]
         decoded = self.tokenizer.decode(new_tokens, skip_special_tokens=False)
         for tok in ("<|im_end|>", "<|endoftext|>"):
