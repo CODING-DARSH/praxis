@@ -1,0 +1,10 @@
+# Closed-Loop Agent Evaluation Config
+backend: "hf" # "hf" or "vllm"
+model_name: "Qwen/Qwen2.5-1.5B"
+adapter_path: null # Optional path or HF repo for LoRA adapter
+vllm_base_url: "http://localhost:8000/v1"
+
+max_turns: 8
+temperature: 0.0
+max_new_tokens: 512
+output_path: "outputs/eval_results.jsonl"

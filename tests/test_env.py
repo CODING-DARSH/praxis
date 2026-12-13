@@ -1,0 +1,62 @@
+"""Unit tests for Praxis environment tools, sandbox boundaries, and schemas."""
+
+from pathlib import Path
+from praxis.data.prepare import adapt_xlam, to_trl_record
+from praxis.data.schema import Message, ToolCall, Trajectory
+from praxis.env.registry import parse_tool_calls
+from praxis.env.tools import build_default_registry
+
+
+def test_tool_registry_write_read_and_exec(tmp_path: Path) -> None:
+    reg = build_default_registry(tmp_path)
+
+    ok, _ = reg.execute("write_file", {"path": "hello.py", "content": "print(6 * 7)"})
+    assert ok
+
+    ok, content = reg.execute("read_file", {"path": "hello.py"})
+    assert ok and "print(6 * 7)" in content
+
+    ok, out = reg.execute("execute_python", {"code": "exec(open('hello.py').read())"})
+    assert ok and out.strip() == "42"
+
+
+def test_sandbox_blocks_path_escape(tmp_path: Path) -> None:
+    reg = build_default_registry(tmp_path)
+    ok, obs = reg.execute("read_file", {"path": "../outside.txt"})
+    assert not ok
+    assert "escapes sandbox" in obs
+
+
+def test_parse_tool_calls() -> None:
+    text = 'Let me check.\n<tool_call>\n{"name": "list_files", "arguments": {"subdir": "."}}\n</tool_call>'
+    calls = parse_tool_calls(text)
+    assert len(calls) == 1
+    assert calls[0]["name"] == "list_files"
+
+
+def test_trajectory_schema() -> None:
+    traj = Trajectory(
+        task_id="t1",
+        messages=[
+            Message(role="user", content="Run test"),
+            Message(
+                role="assistant",
+                tool_calls=[ToolCall(name="list_files", arguments={"subdir": "."})],
+            ),
+        ],
+    )
+    assert traj.task_id == "t1"
+    assert len(traj.messages) == 2
+
+
+def test_xlam_adapter_to_trl() -> None:
+    row = {
+        "query": "Check weather in Tokyo",
+        "tools": '[{"name": "get_weather", "description": "Get weather", "parameters": {"type": "object"}}]',
+        "answers": '[{"name": "get_weather", "arguments": {"city": "Tokyo"}}]',
+    }
+    traj = adapt_xlam(row, 0)
+    assert traj is not None
+    rec = to_trl_record(traj)
+    assert len(rec["messages"]) == 2
+    assert "<tool_call>" in rec["messages"][1]["content"]

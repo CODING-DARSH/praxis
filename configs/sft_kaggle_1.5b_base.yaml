@@ -1,0 +1,38 @@
+# Stage 1: SFT on Kaggle 2xT4 (32GB total VRAM, 30h/week quota)
+# Launch with: accelerate launch --num_processes=2 -m praxis.cli train --config configs/sft_kaggle_1.5b_base.yaml
+model_name: "Qwen/Qwen2.5-1.5B" # Pure raw base model (no -Instruct)
+dataset_name: "your-hf-username/praxis-sft-v1"
+output_dir: "outputs/praxis-sft-1.5b-base"
+hub_model_id: "your-hf-username/praxis-sft-1.5b-base"
+push_to_hub: false
+hub_strategy: "every_save"
+resume_from_checkpoint: null
+
+# Quantization & LoRA (QLoRA 4-bit fits 4096 ctx comfortably on T4)
+use_qlora: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: "all-linear"
+
+# Training (2 GPUs x batch 1 x grad_accum 8 = effective batch 16)
+max_seq_length: 4096
+packing: true
+assistant_only_loss: true
+num_train_epochs: 2
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 2.0e-4
+warmup_ratio: 0.05
+lr_scheduler_type: "cosine"
+weight_decay: 0.01
+max_grad_norm: 1.0
+gradient_checkpointing: true
+fp16: true # T4 uses fp16 (no native bf16)
+bf16: false
+
+# Checkpointing & Quota Safety
+logging_steps: 10
+save_steps: 100
+save_total_limit: 2
+report_to: "none" # Set to "wandb" when WANDB_API_KEY is configured
