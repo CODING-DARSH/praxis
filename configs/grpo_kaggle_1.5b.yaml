@@ -11,8 +11,8 @@ use_qlora: true
 num_generations: 4
 max_prompt_length: 1024
 max_completion_length: 512
-dataset_repeat: 8
-max_steps: 32
+dataset_repeat: 6
+max_steps: 36
 per_device_train_batch_size: 1
 gradient_accumulation_steps: 4
 learning_rate: 5.0e-6

@@ -1,6 +1,8 @@
 """Verifiable RL training tasks (disjoint from held-out eval tasks in harness.py)."""
 
 import json
+import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,8 +30,19 @@ def build_system_prompt(registry_schemas: list[dict]) -> str:
     )
 
 
+def _run_pytest_in(ws: Path) -> bool:
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q"],
+        cwd=str(ws),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return proc.returncode == 0
+
+
 def get_rl_tasks() -> list[RLTask]:
-    """Return deterministic training tasks for Stage 2 GRPO."""
+    """Return 3-tier deterministic training tasks (Tier 1 easy, Tier 2 medium, Tier 3 multi-step)."""
 
     def setup_sub_bug(ws: Path) -> None:
         (ws / "ops.py").write_text("def subtract(a, b):\n    return a + b\n", encoding="utf-8")
@@ -65,7 +78,50 @@ def get_rl_tasks() -> list[RLTask]:
     def setup_numbers_csv(ws: Path) -> None:
         (ws / "nums.txt").write_text("3\n7\n10\n", encoding="utf-8")
 
+    # Tier 3: Multi-file pytest suite debugging
+    def setup_pytest_pkg(ws: Path) -> None:
+        (ws / "pkg").mkdir(parents=True, exist_ok=True)
+        (ws / "pkg" / "stats.py").write_text(
+            "def mean(vals):\n    return sum(vals) / (len(vals) + 1)\n", encoding="utf-8"
+        )
+        (ws / "test_stats.py").write_text(
+            "from pkg.stats import mean\n\ndef test_mean():\n    assert mean([2, 4, 6]) == 4.0\n",
+            encoding="utf-8",
+        )
+
+    # Tier 3: CSV aggregation with filtering
+    def setup_sales_csv(ws: Path) -> None:
+        (ws / "sales.csv").write_text(
+            "item,qty,price,status\npen,2,5,paid\nbook,1,20,refund\nbag,3,10,paid\n",
+            encoding="utf-8",
+        )
+
+    def verify_sales_report(ws: Path) -> bool:
+        p = ws / "revenue.txt"
+        return p.is_file() and "40" in p.read_text(encoding="utf-8")
+
+    # Tier 3: Multi-step JSON config merge & validation
+    def setup_json_merge(ws: Path) -> None:
+        (ws / "a.json").write_text('{"host": "localhost", "retries": 2}', encoding="utf-8")
+        (ws / "b.json").write_text('{"port": 9000, "retries": 5}', encoding="utf-8")
+
+    def verify_json_merge(ws: Path) -> bool:
+        p = ws / "merged.json"
+        if not p.is_file():
+            return False
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            return data.get("host") == "localhost" and data.get("port") == 9000 and data.get("retries") == 5
+        except Exception:
+            return False
+
+    # Tier 3: Deep directory search + recovery
+    def setup_deep_logs(ws: Path) -> None:
+        (ws / "logs" / "2026" / "app").mkdir(parents=True, exist_ok=True)
+        (ws / "logs" / "2026" / "app" / "error.log").write_text("ERR_CODE=503\n", encoding="utf-8")
+
     return [
+        # Tier 1
         RLTask(
             task_id="rl_write_hello",
             category="coding",
@@ -79,16 +135,29 @@ def get_rl_tasks() -> list[RLTask]:
             verifier=lambda ws: (ws / "square.py").is_file() and "def square" in (ws / "square.py").read_text(encoding="utf-8"),
         ),
         RLTask(
+            task_id="rl_make_readme",
+            category="filesystem",
+            prompt="Create `notes.md` containing the text `Praxis RL`.",
+            verifier=lambda ws: (ws / "notes.md").is_file() and "Praxis RL" in (ws / "notes.md").read_text(encoding="utf-8"),
+        ),
+        RLTask(
+            task_id="rl_eval_math_py",
+            category="coding",
+            prompt="Use Python to compute `12 * 12` and save the result to `ans.txt`.",
+            verifier=lambda ws: (ws / "ans.txt").is_file() and "144" in (ws / "ans.txt").read_text(encoding="utf-8"),
+        ),
+        # Tier 2
+        RLTask(
             task_id="rl_fix_subtract",
             category="debugging",
-            prompt="Fix the bug in `ops.py` so `subtract(a, b)` returns `a - b`.",
+            prompt="Read `ops.py`, fix the bug so `subtract(a, b)` returns `a - b`, and verify it.",
             setup=setup_sub_bug,
             verifier=verify_sub_bug,
         ),
         RLTask(
             task_id="rl_fix_syntax",
             category="debugging",
-            prompt="Fix the syntax error in `greet.py` so it compiles cleanly.",
+            prompt="Read `greet.py` and fix the syntax error so it compiles cleanly.",
             setup=setup_syntax_bug,
             verifier=verify_syntax_bug,
         ),
@@ -102,21 +171,38 @@ def get_rl_tasks() -> list[RLTask]:
         RLTask(
             task_id="rl_sum_nums",
             category="data",
-            prompt="Read `nums.txt` and write the sum of its numbers (20) to `total.txt`.",
+            prompt="Read `nums.txt` and write the sum of its numbers to `total.txt`.",
             setup=setup_numbers_csv,
             verifier=lambda ws: (ws / "total.txt").is_file() and "20" in (ws / "total.txt").read_text(encoding="utf-8"),
         ),
+        # Tier 3 (Complicated multi-step)
         RLTask(
-            task_id="rl_make_readme",
-            category="filesystem",
-            prompt="Create `notes.md` containing the text `Praxis RL`.",
-            verifier=lambda ws: (ws / "notes.md").is_file() and "Praxis RL" in (ws / "notes.md").read_text(encoding="utf-8"),
+            task_id="rl_fix_pytest_pkg",
+            category="debugging",
+            prompt="Inspect `test_stats.py` and `pkg/stats.py`, fix the bug in `mean(vals)` so `pytest` passes.",
+            setup=setup_pytest_pkg,
+            verifier=_run_pytest_in,
         ),
         RLTask(
-            task_id="rl_eval_math_py",
-            category="coding",
-            prompt="Use Python to compute `12 * 12` and save the result to `ans.txt`.",
-            verifier=lambda ws: (ws / "ans.txt").is_file() and "144" in (ws / "ans.txt").read_text(encoding="utf-8"),
+            task_id="rl_csv_paid_revenue",
+            category="data",
+            prompt="Read `sales.csv`, compute total revenue (`qty * price`) for `status == 'paid'` rows only, and write the number to `revenue.txt`.",
+            setup=setup_sales_csv,
+            verifier=verify_sales_report,
+        ),
+        RLTask(
+            task_id="rl_merge_json_configs",
+            category="data",
+            prompt="Read `a.json` and `b.json`, merge them (`b.json` overrides `a.json`), and write valid JSON to `merged.json`.",
+            setup=setup_json_merge,
+            verifier=verify_json_merge,
+        ),
+        RLTask(
+            task_id="rl_find_deep_error",
+            category="recovery",
+            prompt="Locate `error.log` inside `logs/` subdirectories, extract the error code, and write it to `code.txt`.",
+            setup=setup_deep_logs,
+            verifier=lambda ws: (ws / "code.txt").is_file() and "503" in (ws / "code.txt").read_text(encoding="utf-8"),
         ),
     ]
 
@@ -157,6 +243,10 @@ def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[fl
             continue
 
         score = 0.2
+        # Penalize repetitive looping completions
+        if text.count('"name"') > 4:
+            score -= 0.1
+
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = Path(tmpdir)
             task.setup(ws)
@@ -173,5 +263,5 @@ def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[fl
             if task.verifier(ws):
                 score += 1.0
 
-        rewards.append(score)
+        rewards.append(round(score, 4))
     return rewards

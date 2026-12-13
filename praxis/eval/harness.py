@@ -1,6 +1,8 @@
 """Closed-loop multi-turn evaluation harness with deterministic verification."""
 
 import json
+import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +45,25 @@ def _default_benchmark_tasks() -> list[EvalTask]:
         out = ws / "extracted.txt"
         return out.is_file() and "PRAXIS-9042" in out.read_text(encoding="utf-8")
 
+    def setup_pytest_bug(ws: Path) -> None:
+        (ws / "app").mkdir(parents=True, exist_ok=True)
+        (ws / "app" / "calc.py").write_text("def divide(a, b):\n    return a * b\n", encoding="utf-8")
+        (ws / "test_calc.py").write_text(
+            "from app.calc import divide\n\ndef test_divide():\n    assert divide(20, 4) == 5\n",
+            encoding="utf-8",
+        )
+
+    def verify_pytest_bug(ws: Path) -> bool:
+        proc = subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=str(ws), capture_output=True, timeout=10)
+        return proc.returncode == 0
+
+    def setup_orders_csv(ws: Path) -> None:
+        (ws / "orders.csv").write_text("id,amount,active\n1,15,true\n2,99,false\n3,35,true\n", encoding="utf-8")
+
+    def setup_nested_env(ws: Path) -> None:
+        (ws / "services" / "api").mkdir(parents=True, exist_ok=True)
+        (ws / "services" / "api" / "config.json").write_text('{"timeout": 30, "mode": "prod"}', encoding="utf-8")
+
     return [
         EvalTask(
             task_id="code_write_sum",
@@ -69,6 +90,35 @@ def _default_benchmark_tasks() -> list[EvalTask]:
             category="data",
             prompt="Create `data.json` containing `[10, 20, 30, 40]` and use Python to write their average into `avg.txt`.",
             verifier=lambda ws: (ws / "avg.txt").is_file() and "25" in (ws / "avg.txt").read_text(encoding="utf-8"),
+        ),
+        EvalTask(
+            task_id="hard_fix_pytest_suite",
+            category="debugging",
+            prompt="Run or inspect `test_calc.py` and `app/calc.py`, fix `divide(a, b)`, and make sure `pytest` passes.",
+            setup=setup_pytest_bug,
+            verifier=verify_pytest_bug,
+        ),
+        EvalTask(
+            task_id="hard_filter_csv_sum",
+            category="data",
+            prompt="Read `orders.csv`, sum `amount` only where `active == 'true'`, and write the result to `active_sum.txt`.",
+            setup=setup_orders_csv,
+            verifier=lambda ws: (ws / "active_sum.txt").is_file() and "50" in (ws / "active_sum.txt").read_text(encoding="utf-8"),
+        ),
+        EvalTask(
+            task_id="hard_deep_json_update",
+            category="recovery",
+            prompt="Find `config.json` under `services/`, change `timeout` to `60`, and save the updated JSON back to the same file.",
+            setup=setup_nested_env,
+            verifier=lambda ws: (ws / "services" / "api" / "config.json").is_file()
+            and json.loads((ws / "services" / "api" / "config.json").read_text(encoding="utf-8")).get("timeout") == 60,
+        ),
+        EvalTask(
+            task_id="hard_fibonacci_module",
+            category="coding",
+            prompt="Write `fib.py` with `fib(n)` returning the nth Fibonacci number (`fib(7) == 13`) and verify it with Python.",
+            verifier=lambda ws: (ws / "fib.py").is_file()
+            and subprocess.run([sys.executable, "-c", "import fib; assert fib.fib(7) == 13"], cwd=str(ws)).returncode == 0,
         ),
     ]
 
