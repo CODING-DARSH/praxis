@@ -1,10 +1,12 @@
 """Unit tests for Praxis environment tools, sandbox boundaries, and schemas."""
 
 from pathlib import Path
+from jinja2 import Template
 from praxis.data.prepare import adapt_xlam, to_trl_record
 from praxis.data.schema import Message, ToolCall, Trajectory
 from praxis.env.registry import parse_tool_calls
 from praxis.env.tools import build_default_registry
+from praxis.utils import BASE_TOOL_CHAT_TEMPLATE
 
 
 def test_tool_registry_write_read_and_exec(tmp_path: Path) -> None:
@@ -60,3 +62,21 @@ def test_xlam_adapter_to_trl() -> None:
     rec = to_trl_record(traj)
     assert len(rec["messages"]) == 2
     assert "<tool_call>" in rec["messages"][1]["content"]
+
+
+def test_base_chat_template_renders_tools_and_turns() -> None:
+    import json
+    tpl = Template(BASE_TOOL_CHAT_TEMPLATE)
+    tpl.globals["tojson"] = json.dumps
+    rendered = tpl.render(
+        tools=[{"name": "list_files", "description": "List files"}],
+        messages=[
+            {"role": "user", "content": "List dir"},
+            {"role": "assistant", "content": '<tool_call>\n{"name": "list_files", "arguments": {}}\n</tool_call>'},
+            {"role": "tool", "content": "main.py"},
+        ],
+        add_generation_prompt=True,
+    )
+    assert "<|im_start|>system" in rendered
+    assert "<|im_start|>assistant" in rendered
+    assert "<tool_response>" in rendered

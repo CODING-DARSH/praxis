@@ -41,12 +41,15 @@ def run_sft(cfg: dict) -> None:
     )
 
     dataset = load_dataset(cfg["dataset_name"], split="train")
+    if cfg.get("max_train_samples"):
+        dataset = dataset.select(range(min(cfg["max_train_samples"], len(dataset))))
 
     sft_config = SFTConfig(
         output_dir=cfg["output_dir"],
         max_length=cfg.get("max_seq_length", 4096),
         packing=cfg.get("packing", True),
         assistant_only_loss=cfg.get("assistant_only_loss", True),
+        max_steps=cfg.get("max_steps", -1),
         num_train_epochs=cfg.get("num_train_epochs", 2),
         per_device_train_batch_size=cfg.get("per_device_train_batch_size", 1),
         gradient_accumulation_steps=cfg.get("gradient_accumulation_steps", 8),
