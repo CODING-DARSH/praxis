@@ -1,7 +1,9 @@
 """Shared utilities for tokenizer chat templates and distributed device mapping."""
 
-from accelerate import PartialState
-from transformers import PreTrainedTokenizerBase
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from transformers import PreTrainedTokenizerBase
 
 # Standard ChatML + <tool_call> template for raw base models without a native chat_template.
 BASE_TOOL_CHAT_TEMPLATE = (
@@ -26,7 +28,7 @@ BASE_TOOL_CHAT_TEMPLATE = (
 )
 
 
-def ensure_chat_template(tokenizer: PreTrainedTokenizerBase) -> PreTrainedTokenizerBase:
+def ensure_chat_template(tokenizer: "PreTrainedTokenizerBase") -> Any:
     """Ensure raw base tokenizers have pad_token and a tool-aware chat_template."""
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -37,6 +39,8 @@ def ensure_chat_template(tokenizer: PreTrainedTokenizerBase) -> PreTrainedTokeni
 
 def ddp_device_map() -> dict[str, int] | str:
     """Return per-process device map for accelerate DDP, or 'auto' for single-process."""
+    from accelerate import PartialState
+
     state = PartialState()
     if state.num_processes > 1:
         return {"": state.local_process_index}
