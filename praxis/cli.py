@@ -22,6 +22,14 @@ def main() -> None:
     prep.add_argument("--limit", type=int, default=10000)
     prep.add_argument("--push-repo", type=str, default=None)
 
+    bfcl = sub.add_parser("bfcl", help="Run official BFCL v3 function-calling benchmark")
+    bfcl.add_argument("--config", required=True, help="Path to eval YAML config")
+    bfcl.add_argument("--split", type=str, default="BFCL_v3_simple.json")
+    bfcl.add_argument("--limit", type=int, default=100)
+    bfcl.add_argument("--model", type=str, default=None, help="Optional model_name override")
+    bfcl.add_argument("--adapter", type=str, default=None, help="Optional adapter_path override (use 'none' for base)")
+    bfcl.add_argument("--output", type=str, default="outputs/bfcl_results.jsonl")
+
     args = parser.parse_args()
 
     if args.command == "prepare":
@@ -41,6 +49,13 @@ def main() -> None:
     elif args.command == "eval":
         from praxis.eval.harness import run_eval
         run_eval(cfg)
+    elif args.command == "bfcl":
+        from praxis.eval.bfcl import run_bfcl
+        if args.model is not None:
+            cfg["model_name"] = args.model
+        if args.adapter is not None:
+            cfg["adapter_path"] = None if args.adapter.lower() == "none" else args.adapter
+        run_bfcl(cfg, split_file=args.split, limit=args.limit, output_path=args.output)
 
 
 if __name__ == "__main__":

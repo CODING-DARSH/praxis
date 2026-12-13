@@ -7,6 +7,7 @@ from praxis.data.schema import Message, ToolCall, Trajectory
 from praxis.env.registry import parse_tool_calls
 from praxis.env.tasks import execution_reward, get_rl_tasks
 from praxis.env.tools import build_default_registry
+from praxis.eval.bfcl import score_bfcl_prediction
 from praxis.utils import BASE_TOOL_CHAT_TEMPLATE
 
 
@@ -115,3 +116,14 @@ def test_execution_reward_scores_solve_vs_fail() -> None:
     # Also handle conversational list-of-dict completions defensively
     conv_scores = execution_reward([[{"role": "assistant", "content": solve_completion}]], ["rl_write_hello"])
     assert conv_scores[0] == 1.5
+
+
+def test_bfcl_scoring() -> None:
+    gt = [{"calculate_triangle_area": {"base": [10], "height": [5], "unit": ["units", ""]}}]
+    good = '<tool_call>\n{"name": "calculate_triangle_area", "arguments": {"base": 10, "height": 5}}\n</tool_call>'
+    wrong_arg = '<tool_call>\n{"name": "calculate_triangle_area", "arguments": {"base": 99, "height": 5}}\n</tool_call>'
+    bad = "The area is 25."
+
+    assert score_bfcl_prediction(good, gt) == {"parsed": True, "fn_match": True, "passed": True}
+    assert score_bfcl_prediction(wrong_arg, gt) == {"parsed": True, "fn_match": True, "passed": False}
+    assert score_bfcl_prediction(bad, gt) == {"parsed": False, "fn_match": False, "passed": False}
