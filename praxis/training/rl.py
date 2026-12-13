@@ -1,7 +1,6 @@
 """Stage 2: Execution-grounded GRPO training with deterministic sandbox rewards."""
 
-import tempfile
-from pathlib import Path
+import inspect
 import torch
 from datasets import Dataset
 from peft import LoraConfig, PeftModel, prepare_model_for_kbit_training
@@ -54,7 +53,7 @@ def run_grpo(cfg: dict) -> None:
     repeat = cfg.get("dataset_repeat", 8)
     dataset = Dataset.from_list(records * repeat).shuffle(seed=42)
 
-    grpo_config = GRPOConfig(
+    raw_grpo_kwargs = dict(
         output_dir=cfg["output_dir"],
         num_generations=cfg.get("num_generations", 4),
         max_prompt_length=cfg.get("max_prompt_length", 1024),
@@ -75,6 +74,8 @@ def run_grpo(cfg: dict) -> None:
         hub_model_id=cfg.get("hub_model_id"),
         hub_strategy=cfg.get("hub_strategy", "every_save"),
     )
+    valid_params = set(inspect.signature(GRPOConfig.__init__).parameters)
+    grpo_config = GRPOConfig(**{k: v for k, v in raw_grpo_kwargs.items() if k in valid_params})
 
     trainer = GRPOTrainer(
         model=model,
