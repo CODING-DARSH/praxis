@@ -14,7 +14,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="praxis", description="Praxis Agentic SLM CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for cmd in ("train", "rl", "eval"):
+    for cmd in ("train", "rl", "praxis-ec", "eval"):
         p = sub.add_parser(cmd)
         p.add_argument("--config", required=True, help="Path to YAML config file")
 
@@ -46,6 +46,9 @@ def main() -> None:
     elif args.command == "rl":
         from praxis.training.rl import run_grpo
         run_grpo(cfg)
+    elif args.command == "praxis-ec":
+        from praxis.training.entropy_grpo import run_praxis_ec
+        run_praxis_ec(cfg)
     elif args.command == "eval":
         from praxis.eval.harness import run_eval
         run_eval(cfg)

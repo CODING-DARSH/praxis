@@ -1,0 +1,19 @@
+# Praxis-EC: Entropy-Guided Counterfactual GRPO + Context-Folding
+# Launch on single GPU: python -m praxis.cli praxis-ec --config configs/praxis_ec_1.5b.yaml
+model_name: "Qwen/Qwen2.5-1.5B"
+adapter_path: "darshvit20/praxis-sft-1.5b-base"
+output_dir: "outputs/praxis-ec-1.5b"
+hub_model_id: "darshvit20/praxis-ec-1.5b"
+push_to_hub: true
+
+use_qlora: true
+fp16: true
+bf16: false
+
+max_steps: 24
+num_branches: 4
+max_turns: 6
+max_context_tokens: 1536
+max_new_tokens: 192
+temperature: 0.8
+learning_rate: 5.0e-6
