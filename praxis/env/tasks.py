@@ -141,10 +141,11 @@ def build_rl_prompt_records(tokenizer) -> list[dict]:
 _TASK_MAP = {t.task_id: t for t in get_rl_tasks()}
 
 
-def execution_reward(completions: list[str], task_id: list[str], **kwargs) -> list[float]:
+def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[float]:
     """Execute predicted tool calls in isolated sandboxes and score deterministically."""
     rewards: list[float] = []
-    for text, tid in zip(completions, task_id):
+    for raw_c, tid in zip(completions, task_id):
+        text = raw_c[0]["content"] if isinstance(raw_c, list) else str(raw_c)
         calls = parse_tool_calls(text)
         if not calls:
             rewards.append(0.0)

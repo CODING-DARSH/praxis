@@ -111,3 +111,7 @@ def test_execution_reward_scores_solve_vs_fail() -> None:
     assert scores[0] == 1.5  # 0.2 format + 0.3 exec + 1.0 verified
     assert scores[1] == 0.5  # 0.2 format + 0.3 exec + 0.0 not solved
     assert scores[2] == 0.0  # no tool call
+
+    # Also handle conversational list-of-dict completions defensively
+    conv_scores = execution_reward([[{"role": "assistant", "content": solve_completion}]], ["rl_write_hello"])
+    assert conv_scores[0] == 1.5

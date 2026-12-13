@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 import torch
 from datasets import Dataset
-from peft import LoraConfig, PeftModel
+from peft import LoraConfig, PeftModel, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl import GRPOConfig, GRPOTrainer
 
@@ -34,6 +34,8 @@ def run_grpo(cfg: dict) -> None:
         device_map=ddp_device_map(),
         trust_remote_code=True,
     )
+    if bnb_config is not None:
+        base_model = prepare_model_for_kbit_training(base_model, use_gradient_checkpointing=True)
 
     adapter_path = cfg.get("adapter_path")
     if adapter_path:
@@ -62,6 +64,7 @@ def run_grpo(cfg: dict) -> None:
         gradient_accumulation_steps=cfg.get("gradient_accumulation_steps", 4),
         learning_rate=cfg.get("learning_rate", 5e-6),
         num_train_epochs=cfg.get("num_train_epochs", 1),
+        gradient_checkpointing=True,
         fp16=cfg.get("fp16", True),
         bf16=cfg.get("bf16", False),
         logging_steps=cfg.get("logging_steps", 5),
