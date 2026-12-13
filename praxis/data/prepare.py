@@ -15,14 +15,25 @@ def _hash_messages(messages: list[dict[str, Any]]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _parse_python_tool_calls(text: str) -> list[ToolCall] | None:
-    """Parse ToolACE-style `[FuncName(arg1="val1", ...)]` into ToolCall objects."""
+def _parse_python_tool_calls(text: str, tool_names: list[str] | None = None) -> list[ToolCall] | None:
+    """Parse ToolACE-style `[Tool Name(arg1="val1", ...)]` into ToolCall objects."""
     stripped = text.strip()
     if not (stripped.startswith("[") and stripped.endswith("]")):
         return None
+
+    placeholder_map: dict[str, str] = {}
+    sanitized = stripped
+    if tool_names:
+        # Replace arbitrary tool names (spaces, slashes, hyphens) with valid Python identifiers before AST parsing.
+        for idx, name in enumerate(sorted(set(tool_names), key=len, reverse=True)):
+            token = f"__PRAXIS_TOOL_{idx}__"
+            pattern = re.compile(rf"(?<=[\[,])\s*{re.escape(name)}\s*(?=\()")
+            if pattern.search(sanitized):
+                placeholder_map[token] = name
+                sanitized = pattern.sub(f" {token}", sanitized)
+
     try:
-        # Tool names in ToolACE can have spaces (e.g. "SEC Filings(...)"); normalize only valid AST calls.
-        tree = ast.parse(stripped, mode="eval")
+        tree = ast.parse(sanitized, mode="eval")
     except SyntaxError:
         return None
     if not isinstance(tree.body, ast.List) or not tree.body.elts:
@@ -40,7 +51,8 @@ def _parse_python_tool_calls(text: str) -> list[ToolCall] | None:
                 args[kw.arg] = ast.literal_eval(kw.value)
             except Exception:
                 return None
-        calls.append(ToolCall(name=elt.func.id, arguments=args))
+        orig_name = placeholder_map.get(elt.func.id, elt.func.id)
+        calls.append(ToolCall(name=orig_name, arguments=args))
     return calls
 
 
@@ -48,7 +60,7 @@ _TOOLS_JSON_RE = re.compile(r"(\[\s*\{.*\}\s*\])\s*$", re.DOTALL)
 
 
 def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
-    """Convert Team-ACE/ToolACE row into canonical Trajectory."""
+    """Convert Team-ACE/ToolACE row into canonical Trajectory, requiring at least one tool call."""
     try:
         sys_text = row.get("system", "")
         tools: list[ToolDefinition] = []
@@ -63,7 +75,9 @@ def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
                     )
                 )
 
+        tool_names = [t.name for t in tools]
         messages: list[Message] = []
+        has_tool_call = False
         for turn in row.get("conversations", []):
             role_raw = turn.get("from", "")
             val = turn.get("value", "")
@@ -72,13 +86,14 @@ def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
             elif role_raw == "tool":
                 messages.append(Message(role="tool", content=val))
             elif role_raw == "assistant":
-                parsed_calls = _parse_python_tool_calls(val)
+                parsed_calls = _parse_python_tool_calls(val, tool_names=tool_names)
                 if parsed_calls:
+                    has_tool_call = True
                     messages.append(Message(role="assistant", tool_calls=parsed_calls))
                 else:
                     messages.append(Message(role="assistant", content=val))
 
-        if len(messages) < 2:
+        if not has_tool_call or len(messages) < 2:
             return None
         return Trajectory(task_id=f"toolace_{idx}", tools=tools, messages=messages, source="toolace")
     except Exception:
@@ -140,7 +155,7 @@ def to_trl_record(traj: Trajectory) -> dict[str, Any]:
 
 
 def build_sft_dataset(
-    limit: int = 10000,
+    limit: int = 11300,
     push_repo: str | None = None,
 ) -> Dataset:
     """Download ToolACE, normalize, deduplicate, and optionally push praxis-sft-v1."""

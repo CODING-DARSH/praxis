@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from jinja2 import Template
-from praxis.data.prepare import adapt_xlam, to_trl_record
+from praxis.data.prepare import _parse_python_tool_calls, adapt_xlam, to_trl_record
 from praxis.data.schema import Message, ToolCall, Trajectory
 from praxis.env.registry import parse_tool_calls
 from praxis.env.tools import build_default_registry
@@ -80,3 +80,15 @@ def test_base_chat_template_renders_tools_and_turns() -> None:
     assert "<|im_start|>system" in rendered
     assert "<|im_start|>assistant" in rendered
     assert "<tool_response>" in rendered
+
+
+def test_parse_toolace_spaced_and_slashed_names() -> None:
+    calls = _parse_python_tool_calls(
+        '[SEC Filings(identifier="AAPL"), /madlibs-diceware(nphrase=2)]',
+        tool_names=["SEC Filings", "/madlibs-diceware"],
+    )
+    assert calls is not None
+    assert len(calls) == 2
+    assert calls[0].name == "SEC Filings"
+    assert calls[0].arguments == {"identifier": "AAPL"}
+    assert calls[1].name == "/madlibs-diceware"
