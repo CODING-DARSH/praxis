@@ -56,24 +56,30 @@ def _parse_python_tool_calls(text: str, tool_names: list[str] | None = None) -> 
     return calls
 
 
-_TOOLS_JSON_RE = re.compile(r"(\[\s*\{.*\}\s*\])\s*$", re.DOTALL)
+def _extract_tools_json(sys_text: str) -> list[dict[str, Any]]:
+    """Extract the first JSON array of tool definitions from a ToolACE system prompt."""
+    start = sys_text.find("[{")
+    if start == -1:
+        return []
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(sys_text, start)
+        return parsed if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
 
 
 def adapt_toolace(row: dict[str, Any], idx: int) -> Trajectory | None:
     """Convert Team-ACE/ToolACE row into canonical Trajectory, requiring at least one tool call."""
     try:
         sys_text = row.get("system", "")
-        tools: list[ToolDefinition] = []
-        m_tools = _TOOLS_JSON_RE.search(sys_text)
-        if m_tools:
-            for t in json.loads(m_tools.group(1)):
-                tools.append(
-                    ToolDefinition(
-                        name=t["name"],
-                        description=t.get("description", ""),
-                        parameters=t.get("parameters", {}),
-                    )
-                )
+        tools = [
+            ToolDefinition(
+                name=t["name"],
+                description=t.get("description", ""),
+                parameters=t.get("parameters", {}),
+            )
+            for t in _extract_tools_json(sys_text)
+        ]
 
         tool_names = [t.name for t in tools]
         messages: list[Message] = []
