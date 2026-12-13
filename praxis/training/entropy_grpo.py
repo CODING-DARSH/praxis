@@ -28,12 +28,13 @@ class TurnTrace:
 
 
 def compute_token_entropy(logits: torch.Tensor) -> float:
-    """Compute mean Shannon entropy (nats) over a [T, V] logit tensor."""
+    """Compute mean Shannon entropy (nats) over a [T, V] logit tensor, safe with -inf masks."""
     if logits.numel() == 0:
         return 0.0
-    probs = F.softmax(logits.float(), dim=-1)
     log_probs = F.log_softmax(logits.float(), dim=-1)
-    ent = -(probs * log_probs).sum(dim=-1)
+    probs = log_probs.exp()
+    safe_lp = torch.where(probs > 0, log_probs, torch.zeros_like(log_probs))
+    ent = -(probs * safe_lp).sum(dim=-1)
     return float(ent.mean().item())
 
 

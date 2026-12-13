@@ -17,8 +17,10 @@ from praxis.training.entropy_grpo import (
 def test_compute_token_entropy_peaked_vs_uniform() -> None:
     uniform_logits = torch.zeros(2, 10)
     peaked_logits = torch.tensor([[10.0] + [-10.0] * 9, [10.0] + [-10.0] * 9])
+    masked_logits = torch.tensor([[1.0, 1.0, float("-inf"), float("-inf")]])
     assert compute_token_entropy(uniform_logits) > 2.0
     assert compute_token_entropy(peaked_logits) < 1e-3
+    assert abs(compute_token_entropy(masked_logits) - 0.6931) < 1e-2
 
 
 def test_compute_group_advantages() -> None:
