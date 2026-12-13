@@ -26,7 +26,7 @@ pip install -r requirements.txt
 ### 1. Prepare Dataset
 Normalize and deduplicate training trajectories (optionally push to Hugging Face Hub):
 ```bash
-python -m praxis.cli prepare --xlam-limit 8000 --push-repo <hf-username>/praxis-sft-v1
+python -m praxis.cli prepare --limit 10000 --push-repo darshvit20/praxis-sft-v1
 ```
 
 ### 2. Stage 1 — Supervised Fine-Tuning (SFT)

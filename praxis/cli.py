@@ -19,14 +19,14 @@ def main() -> None:
         p.add_argument("--config", required=True, help="Path to YAML config file")
 
     prep = sub.add_parser("prepare", help="Build and optionally push normalized SFT dataset")
-    prep.add_argument("--xlam-limit", type=int, default=8000)
+    prep.add_argument("--limit", type=int, default=10000)
     prep.add_argument("--push-repo", type=str, default=None)
 
     args = parser.parse_args()
 
     if args.command == "prepare":
         from praxis.data.prepare import build_sft_dataset
-        ds = build_sft_dataset(xlam_limit=args.xlam_limit, push_repo=args.push_repo)
+        ds = build_sft_dataset(limit=args.limit, push_repo=args.push_repo)
         print(f"Prepared {len(ds)} normalized trajectories.")
         return
 

@@ -1,10 +1,10 @@
 # Stage 2: GRPO on Kaggle 2xT4 (starts from Stage 1 SFT checkpoint)
 # Launch with: accelerate launch --num_processes=2 -m praxis.cli rl --config configs/grpo_kaggle_1.5b.yaml
-model_name: "outputs/praxis-sft-1.5b-base"
-dataset_name: "your-hf-username/praxis-rl-tasks"
+model_name: "darshvit20/praxis-sft-1.5b-base"
+dataset_name: "darshvit20/praxis-rl-tasks"
 output_dir: "outputs/praxis-grpo-1.5b"
-hub_model_id: "your-hf-username/praxis-grpo-1.5b"
-push_to_hub: false
+hub_model_id: "darshvit20/praxis-grpo-1.5b"
+push_to_hub: true
 hub_strategy: "every_save"
 
 # LoRA

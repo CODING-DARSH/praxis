@@ -1,10 +1,10 @@
 # Stage 1: SFT on Kaggle 2xT4 (32GB total VRAM, 30h/week quota)
 # Launch with: accelerate launch --num_processes=2 -m praxis.cli train --config configs/sft_kaggle_1.5b_base.yaml
 model_name: "Qwen/Qwen2.5-1.5B" # Pure raw base model (no -Instruct)
-dataset_name: "your-hf-username/praxis-sft-v1"
+dataset_name: "darshvit20/praxis-sft-v1"
 output_dir: "outputs/praxis-sft-1.5b-base"
-hub_model_id: "your-hf-username/praxis-sft-1.5b-base"
-push_to_hub: false
+hub_model_id: "darshvit20/praxis-sft-1.5b-base"
+push_to_hub: true
 hub_strategy: "every_save"
 resume_from_checkpoint: null
 
