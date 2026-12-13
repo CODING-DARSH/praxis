@@ -54,7 +54,7 @@ def run_sft(cfg: dict) -> None:
         per_device_train_batch_size=cfg.get("per_device_train_batch_size", 1),
         gradient_accumulation_steps=cfg.get("gradient_accumulation_steps", 8),
         learning_rate=cfg.get("learning_rate", 2e-4),
-        warmup_ratio=cfg.get("warmup_ratio", 0.05),
+        warmup_steps=cfg.get("warmup_steps", 10),
         lr_scheduler_type=cfg.get("lr_scheduler_type", "cosine"),
         weight_decay=cfg.get("weight_decay", 0.01),
         max_grad_norm=cfg.get("max_grad_norm", 1.0),
