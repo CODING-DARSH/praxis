@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 from praxis.env.context import apply_context_fold, estimate_tokens
 from praxis.env.registry import parse_tool_calls
-from praxis.env.tasks import RLTask, build_system_prompt, get_long_horizon_tasks, get_rl_tasks
+from praxis.env.tasks import RLTask, build_system_prompt, get_long_horizon_train_tasks, get_rl_tasks
 from praxis.env.tools import build_default_registry
 from praxis.utils import ddp_device_map, ensure_chat_template
 
@@ -238,7 +238,7 @@ def run_praxis_ec(cfg: dict) -> None:
         lr=cfg.get("learning_rate", 5e-6),
     )
 
-    tasks = get_long_horizon_tasks() + get_rl_tasks()
+    tasks = get_long_horizon_train_tasks() + get_rl_tasks()
     num_steps = cfg.get("max_steps", 24)
     num_branches = cfg.get("num_branches", 4)
     max_turns = cfg.get("max_turns", 6)

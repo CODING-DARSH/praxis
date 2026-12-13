@@ -249,6 +249,48 @@ def get_long_horizon_tasks() -> list[RLTask]:
     ]
 
 
+def get_long_horizon_train_tasks() -> list[RLTask]:
+    """Disjoint verbose training tasks for Praxis-EC (never used in eval)."""
+
+    def setup_audit_log(ws: Path) -> None:
+        lines = [f"2026-12-13 11:00:{i:02d} DEBUG req_id={i} cache=hit latency=4ms" for i in range(140)]
+        lines[88] = "2026-12-13 11:01:28 ALERT api_key=KEY-8821 expired=true"
+        (ws / "audit.log").write_text("\n".join(lines), encoding="utf-8")
+
+    def setup_padded_checkout(ws: Path) -> None:
+        (ws / "pricing.py").write_text("# " + ("padding comment\n" * 60) + "DISCOUNT = 5\n", encoding="utf-8")
+        (ws / "checkout.py").write_text("# " + ("padding comment\n" * 60) + "from pricing import DISCOUNT\ndef final_price(p):\n    return p + DISCOUNT\n", encoding="utf-8")
+        (ws / "test_checkout.py").write_text("from checkout import final_price\ndef test_price():\n    assert final_price(50) == 45\n", encoding="utf-8")
+
+    def setup_noisy_nodes(ws: Path) -> None:
+        (ws / "node_a.json").write_text(json.dumps({"role": "primary", "padding": "a" * 900, "workers": 4}), encoding="utf-8")
+        (ws / "node_b.json").write_text(json.dumps({"role": "replica", "padding": "b" * 900, "workers": 6}), encoding="utf-8")
+
+    return [
+        RLTask(
+            task_id="lh_train_audit_log",
+            category="long_horizon",
+            prompt="Read `audit.log`, find the ALERT `api_key` value, and write it to `alert.txt`. Fold context if logs are large.",
+            setup=setup_audit_log,
+            verifier=lambda ws: (ws / "alert.txt").is_file() and "KEY-8821" in (ws / "alert.txt").read_text(encoding="utf-8"),
+        ),
+        RLTask(
+            task_id="lh_train_padded_checkout",
+            category="long_horizon",
+            prompt="Inspect `pricing.py`, `checkout.py`, and `test_checkout.py`. Fix `final_price(p)` so `pytest` passes. Fold verbose file reads as needed.",
+            setup=setup_padded_checkout,
+            verifier=_run_pytest_in,
+        ),
+        RLTask(
+            task_id="lh_train_noisy_nodes",
+            category="long_horizon",
+            prompt="Read `node_a.json` and `node_b.json` and write the sum of their `workers` counts to `workers_total.txt`.",
+            setup=setup_noisy_nodes,
+            verifier=lambda ws: (ws / "workers_total.txt").is_file() and "10" in (ws / "workers_total.txt").read_text(encoding="utf-8"),
+        ),
+    ]
+
+
 def build_rl_prompt_records(tokenizer) -> list[dict]:
     """Build chat-formatted prompt records for GRPOTrainer."""
     with tempfile.TemporaryDirectory() as tmp:

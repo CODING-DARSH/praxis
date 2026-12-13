@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from praxis.env.context import apply_context_fold, apply_fifo_truncation, estimate_tokens
-from praxis.env.tasks import get_long_horizon_tasks
+from praxis.env.tasks import get_long_horizon_tasks, get_long_horizon_train_tasks
 from praxis.env.tools import build_default_registry
 from praxis.eval.harness import EvalTask, evaluate_task
 
@@ -40,7 +40,9 @@ def test_fold_context_tool_executes_and_long_horizon_tasks_exist(tmp_path: Path)
     ok, obs = reg.execute("fold_context", {"summary": "kept bug line 12", "keep_last_turns": 1})
     assert ok and "Context folded" in obs
     tasks = get_long_horizon_tasks()
+    train_tasks = get_long_horizon_train_tasks()
     assert len(tasks) >= 3
+    assert set(t.task_id for t in tasks).isdisjoint(t.task_id for t in train_tasks)
 
 
 def test_harness_overflow_vs_fold_with_mock_client() -> None:
