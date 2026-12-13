@@ -5,6 +5,7 @@ from jinja2 import Template
 from praxis.data.prepare import _parse_python_tool_calls, adapt_xlam, to_trl_record
 from praxis.data.schema import Message, ToolCall, Trajectory
 from praxis.env.registry import parse_tool_calls
+from praxis.env.tasks import execution_reward, get_rl_tasks
 from praxis.env.tools import build_default_registry
 from praxis.utils import BASE_TOOL_CHAT_TEMPLATE
 
@@ -93,3 +94,20 @@ def test_parse_toolace_spaced_and_slashed_names() -> None:
     assert calls[0].name == "SEC Filings"
     assert calls[0].arguments == {"identifier": "AAPL"}
     assert calls[1].name == "/madlibs-diceware"
+
+
+def test_execution_reward_scores_solve_vs_fail() -> None:
+    tasks = {t.task_id: t for t in get_rl_tasks()}
+    assert len(tasks) >= 8
+
+    solve_completion = '<tool_call>\n{"name": "write_file", "arguments": {"path": "hello.py", "content": "print(\'praxis\')"}}\n</tool_call>'
+    fail_completion = '<tool_call>\n{"name": "list_files", "arguments": {"subdir": "."}}\n</tool_call>'
+    bad_completion = "I cannot do that."
+
+    scores = execution_reward(
+        [solve_completion, fail_completion, bad_completion],
+        ["rl_write_hello", "rl_write_hello", "rl_write_hello"],
+    )
+    assert scores[0] == 1.5  # 0.2 format + 0.3 exec + 1.0 verified
+    assert scores[1] == 0.5  # 0.2 format + 0.3 exec + 0.0 not solved
+    assert scores[2] == 0.0  # no tool call

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from praxis.env.registry import parse_tool_calls
+from praxis.env.tasks import build_system_prompt
 from praxis.env.tools import build_default_registry
 from praxis.serving.client import ModelClient
 
@@ -77,12 +78,7 @@ def evaluate_task(client: ModelClient, task: EvalTask, max_turns: int = 8) -> di
         ws = Path(tmpdir)
         task.setup(ws)
         registry = build_default_registry(ws)
-        tools_block = "\n".join(json.dumps(s["function"]) for s in registry.schemas())
-        sys_prompt = (
-            "You are a helpful assistant with access to tools.\n\n"
-            f"Available tools:\n{tools_block}\n\n"
-            'To call a tool, wrap JSON in <tool_call>{"name": ..., "arguments": {...}}</tool_call>.'
-        )
+        sys_prompt = build_system_prompt(registry.schemas())
         messages = [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": task.prompt},

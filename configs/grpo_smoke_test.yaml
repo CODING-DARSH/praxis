@@ -1,0 +1,21 @@
+# Fast 2-step GRPO Smoke Test on Kaggle 2xT4
+# Launch: accelerate launch --num_processes=2 --mixed_precision=fp16 -m praxis.cli rl --config configs/grpo_smoke_test.yaml
+model_name: "Qwen/Qwen2.5-1.5B"
+adapter_path: "darshvit20/praxis-sft-1.5b-base"
+output_dir: "outputs/grpo-smoke-test"
+push_to_hub: false
+
+use_qlora: true
+num_generations: 2
+max_prompt_length: 1024
+max_completion_length: 256
+dataset_repeat: 1
+max_steps: 2
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 1
+learning_rate: 5.0e-6
+fp16: true
+bf16: false
+logging_steps: 1
+save_steps: 9999
+report_to: "none"

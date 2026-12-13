@@ -1,28 +1,21 @@
-"""Stage 2: Execution-grounded GRPO training with deterministic reward functions."""
+"""Stage 2: Execution-grounded GRPO training with deterministic sandbox rewards."""
 
+import tempfile
+from pathlib import Path
 import torch
-from datasets import load_dataset
-from peft import LoraConfig
-from transformers import AutoTokenizer, BitsAndBytesConfig
+from datasets import Dataset
+from peft import LoraConfig, PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl import GRPOConfig, GRPOTrainer
 
-from praxis.env.registry import parse_tool_calls
+from praxis.env.tasks import build_rl_prompt_records, execution_reward
 from praxis.utils import ddp_device_map, ensure_chat_template
 
 
-def format_and_schema_reward(completions: list[str], **kwargs) -> list[float]:
-    """Reward valid <tool_call> JSON formatting as a dense shaping signal."""
-    rewards: list[float] = []
-    for text in completions:
-        calls = parse_tool_calls(text)
-        rewards.append(0.2 if calls else 0.0)
-    return rewards
-
-
 def run_grpo(cfg: dict) -> None:
-    model_name = cfg["model_name"]
+    base_model_name = cfg["model_name"]
     tokenizer = ensure_chat_template(
-        AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+        AutoTokenizer.from_pretrained(base_model_name, trust_remote_code=True)
     )
 
     bnb_config = None
@@ -35,27 +28,44 @@ def run_grpo(cfg: dict) -> None:
             bnb_4bit_compute_dtype=compute_dtype,
         )
 
-    peft_config = LoraConfig(
-        r=cfg.get("lora_r", 16),
-        lora_alpha=cfg.get("lora_alpha", 32),
-        target_modules="all-linear",
-        task_type="CAUSAL_LM",
+    base_model = AutoModelForCausalLM.from_pretrained(
+        base_model_name,
+        quantization_config=bnb_config,
+        device_map=ddp_device_map(),
+        trust_remote_code=True,
     )
 
-    dataset = load_dataset(cfg["dataset_name"], split="train")
+    adapter_path = cfg.get("adapter_path")
+    if adapter_path:
+        model = PeftModel.from_pretrained(base_model, adapter_path, is_trainable=True)
+        peft_config = None
+    else:
+        model = base_model
+        peft_config = LoraConfig(
+            r=cfg.get("lora_r", 16),
+            lora_alpha=cfg.get("lora_alpha", 32),
+            target_modules="all-linear",
+            task_type="CAUSAL_LM",
+        )
+
+    records = build_rl_prompt_records(tokenizer)
+    repeat = cfg.get("dataset_repeat", 8)
+    dataset = Dataset.from_list(records * repeat).shuffle(seed=42)
 
     grpo_config = GRPOConfig(
         output_dir=cfg["output_dir"],
         num_generations=cfg.get("num_generations", 4),
         max_prompt_length=cfg.get("max_prompt_length", 1024),
-        max_completion_length=cfg.get("max_completion_length", 1024),
+        max_completion_length=cfg.get("max_completion_length", 512),
+        max_steps=cfg.get("max_steps", -1),
         per_device_train_batch_size=cfg.get("per_device_train_batch_size", 1),
         gradient_accumulation_steps=cfg.get("gradient_accumulation_steps", 4),
         learning_rate=cfg.get("learning_rate", 5e-6),
         num_train_epochs=cfg.get("num_train_epochs", 1),
         fp16=cfg.get("fp16", True),
         bf16=cfg.get("bf16", False),
-        save_steps=cfg.get("save_steps", 50),
+        logging_steps=cfg.get("logging_steps", 5),
+        save_steps=cfg.get("save_steps", 20),
         save_total_limit=cfg.get("save_total_limit", 2),
         report_to=cfg.get("report_to", "none"),
         push_to_hub=cfg.get("push_to_hub", False),
@@ -64,13 +74,12 @@ def run_grpo(cfg: dict) -> None:
     )
 
     trainer = GRPOTrainer(
-        model=model_name,
-        reward_funcs=[format_and_schema_reward],
+        model=model,
+        reward_funcs=[execution_reward],
         args=grpo_config,
         train_dataset=dataset,
         processing_class=tokenizer,
         peft_config=peft_config,
-        model_init_kwargs={"quantization_config": bnb_config, "device_map": ddp_device_map()} if bnb_config else None,
     )
     trainer.train()
     trainer.save_model(cfg["output_dir"])

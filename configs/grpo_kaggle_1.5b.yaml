@@ -1,27 +1,25 @@
-# Stage 2: GRPO on Kaggle 2xT4 (starts from Stage 1 SFT checkpoint)
-# Launch with: accelerate launch --num_processes=2 -m praxis.cli rl --config configs/grpo_kaggle_1.5b.yaml
-model_name: "darshvit20/praxis-sft-1.5b-base"
-dataset_name: "darshvit20/praxis-rl-tasks"
+# Stage 2: Execution-Grounded GRPO on Kaggle 2xT4 (continues from Stage 1 SFT adapter)
+# Launch: accelerate launch --num_processes=2 --mixed_precision=fp16 -m praxis.cli rl --config configs/grpo_kaggle_1.5b.yaml
+model_name: "Qwen/Qwen2.5-1.5B"
+adapter_path: "darshvit20/praxis-sft-1.5b-base"
 output_dir: "outputs/praxis-grpo-1.5b"
 hub_model_id: "darshvit20/praxis-grpo-1.5b"
 push_to_hub: true
 hub_strategy: "every_save"
 
-# LoRA
 use_qlora: true
-lora_r: 16
-lora_alpha: 32
-
-# GRPO Parameters
 num_generations: 4
 max_prompt_length: 1024
-max_completion_length: 1024
+max_completion_length: 512
+dataset_repeat: 8
+max_steps: 32
 per_device_train_batch_size: 1
 gradient_accumulation_steps: 4
 learning_rate: 5.0e-6
 num_train_epochs: 1
 fp16: true
 bf16: false
-save_steps: 50
+logging_steps: 2
+save_steps: 16
 save_total_limit: 2
 report_to: "none"

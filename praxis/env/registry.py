@@ -88,17 +88,21 @@ def parse_tool_calls(text: str) -> list[dict[str, Any]]:
     if calls:
         return calls
 
-    # Fallback: extract first valid {"name": ..., "arguments": ...} JSON object (e.g. if special tag was garbled).
+    # Fallback: extract non-duplicate {"name": ..., "arguments": ...} JSON objects in order.
     decoder = json.JSONDecoder()
     idx = 0
-    while idx < len(text):
+    seen: set[str] = set()
+    while idx < len(text) and len(calls) < 6:
         pos = text.find("{", idx)
         if pos == -1:
             break
         try:
             payload, end = decoder.raw_decode(text, pos)
             if isinstance(payload, dict) and "name" in payload and "arguments" in payload:
-                return [payload]
+                sig = json.dumps(payload, sort_keys=True)
+                if sig not in seen:
+                    seen.add(sig)
+                    calls.append(payload)
             idx = end
         except json.JSONDecodeError:
             idx = pos + 1
