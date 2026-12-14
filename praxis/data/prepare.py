@@ -176,11 +176,21 @@ def adapt_glaive(row: dict[str, Any], idx: int) -> Trajectory | None:
                 if "<functioncall>" in body:
                     fc_raw = body.split("<functioncall>", 1)[1].strip()
                     fc_objs = _extract_json_objects(fc_raw)
+                    if not fc_objs:
+                        try:
+                            lit = ast.literal_eval(fc_raw.splitlines()[0].strip())
+                            if isinstance(lit, dict):
+                                fc_objs = [lit]
+                        except Exception:
+                            pass
                     if not fc_objs or "name" not in fc_objs[0]:
                         return None
                     args = fc_objs[0].get("arguments", {})
                     if isinstance(args, str):
-                        args = json.loads(args)
+                        try:
+                            args = json.loads(args)
+                        except json.JSONDecodeError:
+                            args = ast.literal_eval(args)
                     if not isinstance(args, dict):
                         return None
                     has_tool_call = True
