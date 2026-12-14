@@ -419,6 +419,8 @@ def build_sft_dataset(
     def _add(trajs: list[Trajectory]) -> None:
         for traj in trajs:
             rec = to_trl_record(traj)
+            if any(not (m["content"] or "").strip() for m in rec["messages"]):
+                continue
             h = _hash_messages(rec["messages"])
             if h not in seen_hashes:
                 seen_hashes.add(h)
