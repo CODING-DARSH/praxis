@@ -370,16 +370,20 @@ def build_rl_prompt_records(tokenizer, use_rl_50: bool = False) -> list[dict]:
     return records
 
 
-def _build_task_map() -> dict[str, RLTask]:
-    from praxis.env.rl_train_50 import get_rl_train_50
-    return {t.task_id: t for t in (get_rl_tasks() + get_rl_train_50())}
+_TASK_MAP: dict[str, RLTask] | None = None
 
 
-_TASK_MAP = _build_task_map()
+def _get_task_map() -> dict[str, RLTask]:
+    global _TASK_MAP
+    if _TASK_MAP is None:
+        from praxis.env.rl_train_50 import get_rl_train_50
+        _TASK_MAP = {t.task_id: t for t in (get_rl_tasks() + get_rl_train_50())}
+    return _TASK_MAP
 
 
 def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[float]:
     """Execute predicted tool calls in isolated sandboxes and score deterministically."""
+    task_map = _get_task_map()
     rewards: list[float] = []
     for raw_c, tid in zip(completions, task_id):
         text = raw_c[0]["content"] if isinstance(raw_c, list) else str(raw_c)
@@ -388,7 +392,7 @@ def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[fl
             rewards.append(0.0)
             continue
 
-        task = _TASK_MAP.get(tid)
+        task = task_map.get(tid)
         if task is None:
             rewards.append(0.2)
             continue
