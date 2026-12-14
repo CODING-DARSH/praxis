@@ -7,12 +7,13 @@ hub_model_id: "darshvit20/praxis-grpo-7b"
 push_to_hub: true
 hub_strategy: "every_save"
 
+use_rl_50: true
 use_qlora: true
 num_generations: 4
 max_prompt_length: 1024
 max_completion_length: 384
-dataset_repeat: 4
-max_steps: 36
+dataset_repeat: 2
+max_steps: 50
 per_device_train_batch_size: 1
 gradient_accumulation_steps: 4
 learning_rate: 5.0e-6

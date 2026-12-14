@@ -350,14 +350,17 @@ def get_long_horizon_train_tasks() -> list[RLTask]:
     ]
 
 
-def build_rl_prompt_records(tokenizer) -> list[dict]:
+def build_rl_prompt_records(tokenizer, use_rl_50: bool = False) -> list[dict]:
     """Build chat-formatted prompt records for GRPOTrainer."""
+    from praxis.env.rl_train_50 import get_rl_train_50
+
     with tempfile.TemporaryDirectory() as tmp:
         schemas = build_default_registry(Path(tmp)).schemas()
     sys_prompt = build_system_prompt(schemas)
 
+    task_list = get_rl_train_50() if use_rl_50 else get_rl_tasks()
     records: list[dict] = []
-    for task in get_rl_tasks():
+    for task in task_list:
         msgs = [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": task.prompt},
@@ -367,7 +370,12 @@ def build_rl_prompt_records(tokenizer) -> list[dict]:
     return records
 
 
-_TASK_MAP = {t.task_id: t for t in get_rl_tasks()}
+def _build_task_map() -> dict[str, RLTask]:
+    from praxis.env.rl_train_50 import get_rl_train_50
+    return {t.task_id: t for t in (get_rl_tasks() + get_rl_train_50())}
+
+
+_TASK_MAP = _build_task_map()
 
 
 def execution_reward(completions: list, task_id: list[str], **kwargs) -> list[float]:

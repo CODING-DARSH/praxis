@@ -49,7 +49,7 @@ def run_grpo(cfg: dict) -> None:
             task_type="CAUSAL_LM",
         )
 
-    records = build_rl_prompt_records(tokenizer)
+    records = build_rl_prompt_records(tokenizer, use_rl_50=cfg.get("use_rl_50", False))
     repeat = cfg.get("dataset_repeat", 8)
     dataset = Dataset.from_list(records * repeat).shuffle(seed=42)
 
