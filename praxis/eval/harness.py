@@ -10,6 +10,7 @@ from typing import Callable
 
 from praxis.env.context import apply_context_fold, apply_fifo_truncation, estimate_tokens
 from praxis.env.registry import parse_tool_calls
+from praxis.env.suite_100 import get_praxis_100_tasks
 from praxis.env.tasks import build_system_prompt, get_long_horizon_tasks
 from praxis.env.tools import build_default_registry
 from praxis.serving.client import ModelClient
@@ -22,6 +23,7 @@ class EvalTask:
     prompt: str
     verifier: Callable[[Path], bool]
     setup: Callable[[Path], None] = field(default=lambda ws: None)
+    tier: str = "standard"
 
 
 def _default_benchmark_tasks() -> list[EvalTask]:
@@ -192,6 +194,7 @@ def evaluate_task(
         passed = (not overflowed) and task.verifier(ws)
         return {
             "task_id": task.task_id,
+            "tier": task.tier,
             "category": task.category,
             "passed": passed,
             "tool_calls": tool_calls_count,
@@ -208,11 +211,21 @@ def run_eval(cfg: dict) -> None:
     suite = cfg.get("suite", "default")
     if suite == "long_horizon":
         tasks = [
-            EvalTask(t.task_id, t.category, t.prompt, t.verifier, t.setup)
+            EvalTask(t.task_id, t.category, t.prompt, t.verifier, t.setup, tier="long_horizon")
             for t in get_long_horizon_tasks()
+        ]
+    elif suite == "praxis_100":
+        tasks = [
+            EvalTask(t.task_id, t.category, t.prompt, t.verifier, t.setup, tier=t.tier)
+            for t in get_praxis_100_tasks()
         ]
     else:
         tasks = _default_benchmark_tasks()
+
+    num_shards = int(cfg.get("num_shards", 1))
+    shard_idx = int(cfg.get("shard_index", 0))
+    if num_shards > 1:
+        tasks = [t for i, t in enumerate(tasks) if i % num_shards == shard_idx]
 
     results = [
         evaluate_task(
@@ -234,7 +247,15 @@ def run_eval(cfg: dict) -> None:
     pass_rate = sum(r["passed"] for r in results) / max(len(results), 1)
     avg_calls = sum(r["tool_calls"] for r in results) / max(len(results), 1)
     avg_peak = sum(r["peak_tokens"] for r in results) / max(len(results), 1)
+    tier_summary = ""
+    if suite == "praxis_100":
+        parts = []
+        for tr in ("easy", "medium", "hard"):
+            sub = [r for r in results if r["tier"] == tr]
+            if sub:
+                parts.append(f"{tr}={sum(r['passed'] for r in sub)/len(sub):.1%}")
+        tier_summary = " | " + " ".join(parts)
     print(
-        f"Evaluated {len(results)} tasks ({suite}) | Pass@1: {pass_rate:.1%} | "
+        f"Evaluated {len(results)} tasks ({suite}) | Pass@1: {pass_rate:.1%}{tier_summary} | "
         f"Avg calls: {avg_calls:.1f} | Avg peak tokens: {avg_peak:.0f} | Saved to {out_path}"
     )

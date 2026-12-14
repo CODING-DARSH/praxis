@@ -22,9 +22,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="praxis", description="Praxis Agentic SLM CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for cmd in ("train", "rl", "praxis-ec", "eval"):
+    for cmd in ("train", "rl", "praxis-ec"):
         p = sub.add_parser(cmd)
         p.add_argument("--config", required=True, help="Path to YAML config file")
+
+    ev = sub.add_parser("eval", help="Run closed-loop deterministic agent evaluation")
+    ev.add_argument("--config", required=True, help="Path to eval YAML config")
+    ev.add_argument("--suite", type=str, default=None, help="default | long_horizon | praxis_100")
+    ev.add_argument("--model", type=str, default=None)
+    ev.add_argument("--adapter", type=str, default=None)
+    ev.add_argument("--output", type=str, default=None)
+    ev.add_argument("--shard-index", type=int, default=0)
+    ev.add_argument("--num-shards", type=int, default=1)
 
     prep = sub.add_parser("prepare", help="Build and optionally push normalized SFT dataset")
     prep.add_argument("--limit", type=int, default=11300)
@@ -79,6 +88,13 @@ def main() -> None:
         run_praxis_ec(cfg)
     elif args.command == "eval":
         from praxis.eval.harness import run_eval
+        cfg = _apply_eval_overrides(cfg, args)
+        if args.suite is not None:
+            cfg["suite"] = args.suite
+        if args.output is not None:
+            cfg["output_path"] = args.output
+        cfg["shard_index"] = args.shard_index
+        cfg["num_shards"] = args.num_shards
         run_eval(cfg)
     elif args.command == "bfcl":
         from praxis.eval.bfcl import run_bfcl

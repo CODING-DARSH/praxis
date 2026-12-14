@@ -1,0 +1,12 @@
+# Praxis-100 Stratified Benchmark (25 Easy / 50 Medium / 25 Hard)
+backend: "hf"
+model_name: "Qwen/Qwen2.5-7B"
+adapter_path: "darshvit20/praxis-ec-7b"
+suite: "praxis_100"
+context_policy: "fold"
+max_context_tokens: 1536
+
+max_turns: 8
+temperature: 0.0
+max_new_tokens: 384
+output_path: "outputs/eval_praxis100_7b.jsonl"
