@@ -65,6 +65,7 @@ def run_bfcl(
     cfg: dict,
     split_file: str = "BFCL_v3_simple.json",
     limit: int = 100,
+    batch_size: int = 8,
     output_path: str = "outputs/bfcl_results.jsonl",
 ) -> None:
     q_path = hf_hub_download(BFCL_REPO, split_file, repo_type="dataset")
@@ -75,18 +76,18 @@ def run_bfcl(
         answers = {row["id"]: row["ground_truth"] for row in (json.loads(l) for l in fa if l.strip())}
 
     client = ModelClient(cfg)
-    results: list[dict[str, Any]] = []
-
-    for row in questions:
-        qid = row["id"]
-        schemas = [{"type": "function", "function": f} for f in row["function"]]
-        sys_prompt = build_system_prompt(schemas)
-        user_turns = row["question"][0]
-        messages = [{"role": "system", "content": sys_prompt}, *user_turns]
-
-        reply = client.generate(messages, tools=None)
-        scores = score_bfcl_prediction(reply, answers[qid])
-        results.append({"id": qid, **scores})
+    prompts_list = [
+        [
+            {"role": "system", "content": build_system_prompt([{"type": "function", "function": f} for f in row["function"]])},
+            *row["question"][0],
+        ]
+        for row in questions
+    ]
+    replies = client.generate_batch(prompts_list, batch_size=batch_size, stop_strings=["</tool_call>"])
+    results: list[dict[str, Any]] = [
+        {"id": row["id"], **score_bfcl_prediction(reply, answers[row["id"]])}
+        for row, reply in zip(questions, replies)
+    ]
 
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)

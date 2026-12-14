@@ -24,6 +24,7 @@ class ModelClient:
             self.tokenizer = ensure_chat_template(
                 AutoTokenizer.from_pretrained(self.model_name, trust_remote_code=True)
             )
+            self.tokenizer.padding_side = "left"
             base = AutoModelForCausalLM.from_pretrained(
                 self.model_name,
                 torch_dtype=torch.float16,
@@ -79,3 +80,53 @@ class ModelClient:
         for tok in ("<|im_end|>", "<|endoftext|>"):
             decoded = decoded.replace(tok, "")
         return decoded.strip()
+
+    def generate_batch(
+        self,
+        messages_list: list[list[dict[str, Any]]],
+        batch_size: int = 8,
+        stop_strings: list[str] | None = None,
+    ) -> list[str]:
+        """Generate responses in batches for fast benchmark evaluation."""
+        if self.backend == "vllm":
+            return [self.generate(m, tools=None) for m in messages_list]
+
+        eos_ids = [self.tokenizer.eos_token_id] if self.tokenizer.eos_token_id is not None else []
+        im_end_id = self.tokenizer.convert_tokens_to_ids("<|im_end|>")
+        if isinstance(im_end_id, int) and im_end_id not in eos_ids:
+            eos_ids.append(im_end_id)
+
+        results: list[str] = []
+        for i in range(0, len(messages_list), batch_size):
+            chunk = messages_list[i : i + batch_size]
+            prompts = [
+                self.tokenizer.apply_chat_template(m, tools=None, tokenize=False, add_generation_prompt=True)
+                for m in chunk
+            ]
+            inputs = self.tokenizer(prompts, return_tensors="pt", padding=True).to(self.model.device)
+            prompt_len = inputs["input_ids"].shape[1]
+
+            gen_kwargs = dict(
+                **inputs,
+                max_new_tokens=self.max_new_tokens,
+                do_sample=self.temperature > 0,
+                temperature=self.temperature if self.temperature > 0 else None,
+                eos_token_id=eos_ids or None,
+                pad_token_id=self.tokenizer.pad_token_id,
+            )
+            try:
+                if stop_strings:
+                    output_ids = self.model.generate(
+                        **gen_kwargs, tokenizer=self.tokenizer, stop_strings=stop_strings
+                    )
+                else:
+                    output_ids = self.model.generate(**gen_kwargs)
+            except TypeError:
+                output_ids = self.model.generate(**gen_kwargs)
+
+            for row_ids in output_ids:
+                decoded = self.tokenizer.decode(row_ids[prompt_len:], skip_special_tokens=False)
+                for tok in ("<|im_end|>", "<|endoftext|>"):
+                    decoded = decoded.replace(tok, "")
+                results.append(decoded.strip())
+        return results

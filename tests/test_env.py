@@ -8,6 +8,7 @@ from praxis.env.registry import parse_tool_calls
 from praxis.env.tasks import execution_reward, get_rl_tasks
 from praxis.env.tools import build_default_registry
 from praxis.eval.bfcl import score_bfcl_prediction
+from praxis.eval.humaneval import evaluate_humaneval_sample, extract_python_code
 from praxis.utils import BASE_TOOL_CHAT_TEMPLATE
 
 
@@ -127,3 +128,17 @@ def test_bfcl_scoring() -> None:
     assert score_bfcl_prediction(good, gt) == {"parsed": True, "fn_match": True, "passed": True}
     assert score_bfcl_prediction(wrong_arg, gt) == {"parsed": True, "fn_match": True, "passed": False}
     assert score_bfcl_prediction(bad, gt) == {"parsed": False, "fn_match": False, "passed": False}
+
+
+def test_humaneval_extraction_and_execution() -> None:
+    prompt = "def add(a: int, b: int) -> int:\n    \"\"\"Add two ints.\"\"\"\n"
+    test_code = "def check(candidate):\n    assert candidate(2, 3) == 5\n"
+
+    fenced = "```python\ndef add(a: int, b: int) -> int:\n    return a + b\n```"
+    body_only = "    return a + b"
+    wrong = "    return a - b"
+
+    assert "def add" in extract_python_code(fenced)
+    assert evaluate_humaneval_sample(prompt, fenced, test_code, "add") is True
+    assert evaluate_humaneval_sample(prompt, body_only, test_code, "add") is True
+    assert evaluate_humaneval_sample(prompt, wrong, test_code, "add") is False
