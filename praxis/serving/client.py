@@ -32,7 +32,14 @@ class ModelClient:
                 trust_remote_code=True,
             )
             adapter_path = cfg.get("adapter_path")
-            self.model = PeftModel.from_pretrained(base, adapter_path) if adapter_path else base
+            if adapter_path:
+                import peft.import_utils as _peft_imp
+                import peft.tuners.lora.torchao as _peft_tao
+                _peft_imp.is_torchao_available = lambda: False
+                _peft_tao.is_torchao_available = lambda: False
+                self.model = PeftModel.from_pretrained(base, adapter_path)
+            else:
+                self.model = base
             self.model.eval()
         else:
             raise ValueError(f"Unsupported serving backend: {self.backend}")
