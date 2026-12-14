@@ -10,7 +10,7 @@ use_qlora: true
 fp16: true
 bf16: false
 
-max_steps: 24
+max_steps: 36
 num_branches: 4
 max_turns: 6
 max_context_tokens: 1536

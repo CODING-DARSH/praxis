@@ -204,6 +204,65 @@ def get_rl_tasks() -> list[RLTask]:
             setup=setup_deep_logs,
             verifier=lambda ws: (ws / "code.txt").is_file() and "503" in (ws / "code.txt").read_text(encoding="utf-8"),
         ),
+        # Tier 3+: FastAPI + React full-stack RL training tasks (disjoint from Praxis-100)
+        RLTask(
+            task_id="rl_fastapi_health",
+            category="fastapi",
+            prompt="Write `health_api.py` defining a FastAPI `app` with `GET /health` returning `{\"ok\": true}` and verify with Python.",
+            verifier=lambda ws: (ws / "health_api.py").is_file()
+            and subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import health_api; from fastapi.testclient import TestClient; "
+                    "r=TestClient(health_api.app).get('/health'); assert r.status_code==200 and r.json().get('ok') is True",
+                ],
+                cwd=str(ws),
+                capture_output=True,
+                timeout=10,
+            ).returncode
+            == 0,
+        ),
+        RLTask(
+            task_id="rl_fastapi_post_echo",
+            category="fastapi",
+            prompt="Write `echo_api.py` with a FastAPI `app` exposing `POST /echo` accepting JSON `{\"msg\": str}` and returning `{\"echo\": msg}`.",
+            verifier=lambda ws: (ws / "echo_api.py").is_file()
+            and subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import echo_api; from fastapi.testclient import TestClient; "
+                    "r=TestClient(echo_api.app).post('/echo', json={'msg': 'hi'}); assert r.status_code==200 and r.json().get('echo')=='hi'",
+                ],
+                cwd=str(ws),
+                capture_output=True,
+                timeout=10,
+            ).returncode
+            == 0,
+        ),
+        RLTask(
+            task_id="rl_fullstack_users",
+            category="fullstack",
+            prompt="Create `users_api.py` (FastAPI `app` with `GET /api/users`) and `UsersView.jsx` (default React component calling `fetch('/api/users')`).",
+            verifier=lambda ws: (ws / "users_api.py").is_file()
+            and (ws / "UsersView.jsx").is_file()
+            and "/api/users" in (ws / "UsersView.jsx").read_text(encoding="utf-8")
+            and "fetch" in (ws / "UsersView.jsx").read_text(encoding="utf-8")
+            and "export default" in (ws / "UsersView.jsx").read_text(encoding="utf-8")
+            and subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import users_api; from fastapi.testclient import TestClient; "
+                    "assert TestClient(users_api.app).get('/api/users').status_code==200",
+                ],
+                cwd=str(ws),
+                capture_output=True,
+                timeout=10,
+            ).returncode
+            == 0,
+        ),
     ]
 
 

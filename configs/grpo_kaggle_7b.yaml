@@ -1,0 +1,25 @@
+# Stage 2: Standard GRPO on Raw Qwen2.5-7B (continues from Stage 1 SFT)
+# Launch: accelerate launch --num_processes=2 --mixed_precision=fp16 -m praxis.cli rl --config configs/grpo_kaggle_7b.yaml
+model_name: "Qwen/Qwen2.5-7B"
+adapter_path: "darshvit20/praxis-sft-7b-base"
+output_dir: "outputs/praxis-grpo-7b"
+hub_model_id: "darshvit20/praxis-grpo-7b"
+push_to_hub: true
+hub_strategy: "every_save"
+
+use_qlora: true
+num_generations: 4
+max_prompt_length: 1024
+max_completion_length: 384
+dataset_repeat: 4
+max_steps: 36
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+learning_rate: 5.0e-6
+num_train_epochs: 1
+fp16: true
+bf16: false
+logging_steps: 2
+save_steps: 18
+save_total_limit: 2
+report_to: "none"
