@@ -11,19 +11,24 @@ from datasets import load_dataset
 from praxis.serving.client import ModelClient
 
 _CODE_FENCE_RE = re.compile(r"```(?:python)?\s*\n(.*?)```", re.DOTALL)
+_STOP_MARKERS = ("\ndef ", "\nclass ", "\nif __name__", "\n# Test", "\nprint(")
 
 
 def extract_python_code(reply: str) -> str:
-    """Extract Python code from markdown fences if present, else return stripped text."""
+    """Extract Python code from markdown fences or raw completion up to next top-level block."""
     match = _CODE_FENCE_RE.search(reply)
-    return match.group(1).rstrip() if match else reply.strip("\n")
+    text = match.group(1).rstrip() if match else reply.strip("\n")
+    for marker in _STOP_MARKERS:
+        pos = text.find(marker)
+        if pos != -1:
+            text = text[:pos]
+    return text.rstrip()
 
 
 def assemble_humaneval_program(prompt: str, reply: str, test_code: str, entry_point: str) -> str:
     """Combine HumanEval prompt, model completion, and unit test suite."""
     code = extract_python_code(reply)
     if f"def {entry_point}" in code:
-        # Keep imports/helpers from prompt if model rewrote the full function
         idx = code.find("def ")
         if "import " not in code[:idx] and "from " not in code[:idx]:
             prefix = "\n".join(l for l in prompt.splitlines() if l.startswith(("import ", "from ")))
@@ -54,6 +59,36 @@ def evaluate_humaneval_sample(prompt: str, reply: str, test_code: str, entry_poi
         return False
 
 
+def _generate_raw_completions(client: ModelClient, prompts: list[str], batch_size: int) -> list[str]:
+    """Run raw prefix code completion (without chat template) for HumanEval."""
+    if client.backend == "vllm":
+        return [client.generate([{"role": "user", "content": p}], tools=None) for p in prompts]
+
+    results: list[str] = []
+    eos_id = client.tokenizer.eos_token_id
+    for i in range(0, len(prompts), batch_size):
+        chunk = prompts[i : i + batch_size]
+        inputs = client.tokenizer(chunk, return_tensors="pt", padding=True).to(client.model.device)
+        prompt_len = inputs["input_ids"].shape[1]
+        gen_kwargs = dict(
+            **inputs,
+            max_new_tokens=client.max_new_tokens,
+            do_sample=False,
+            eos_token_id=eos_id,
+            pad_token_id=client.tokenizer.pad_token_id,
+        )
+        try:
+            output_ids = client.model.generate(
+                **gen_kwargs, tokenizer=client.tokenizer, stop_strings=list(_STOP_MARKERS)
+            )
+        except TypeError:
+            output_ids = client.model.generate(**gen_kwargs)
+
+        for row_ids in output_ids:
+            results.append(client.tokenizer.decode(row_ids[prompt_len:], skip_special_tokens=True))
+    return results
+
+
 def run_humaneval(
     cfg: dict,
     limit: int = 164,
@@ -64,14 +99,7 @@ def run_humaneval(
     rows = list(ds)
 
     client = ModelClient(cfg)
-    prompts_list = [
-        [
-            {"role": "system", "content": "Complete the Python function cleanly. Return only valid Python code."},
-            {"role": "user", "content": f"Complete this Python function:\n\n{row['prompt']}"},
-        ]
-        for row in rows
-    ]
-    replies = client.generate_batch(prompts_list, batch_size=batch_size)
+    replies = _generate_raw_completions(client, [row["prompt"] for row in rows], batch_size=batch_size)
 
     results: list[dict[str, Any]] = []
     for row, reply in zip(rows, replies):
