@@ -27,7 +27,11 @@ def main() -> None:
         p.add_argument("--config", required=True, help="Path to YAML config file")
 
     prep = sub.add_parser("prepare", help="Build and optionally push normalized SFT dataset")
-    prep.add_argument("--limit", type=int, default=10000)
+    prep.add_argument("--limit", type=int, default=11300)
+    prep.add_argument("--glaive-limit", type=int, default=13000)
+    prep.add_argument("--hermes-limit", type=int, default=1893)
+    prep.add_argument("--native-count", type=int, default=800)
+    prep.add_argument("--multi-source", action="store_true")
     prep.add_argument("--push-repo", type=str, default=None)
 
     bfcl = sub.add_parser("bfcl", help="Run official BFCL v3 function-calling benchmark")
@@ -51,7 +55,14 @@ def main() -> None:
 
     if args.command == "prepare":
         from praxis.data.prepare import build_sft_dataset
-        ds = build_sft_dataset(limit=args.limit, push_repo=args.push_repo)
+        ds = build_sft_dataset(
+            limit=args.limit,
+            glaive_limit=args.glaive_limit,
+            hermes_limit=args.hermes_limit,
+            native_count=args.native_count,
+            multi_source=args.multi_source,
+            push_repo=args.push_repo,
+        )
         print(f"Prepared {len(ds)} normalized trajectories.")
         return
 

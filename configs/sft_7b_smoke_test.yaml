@@ -1,0 +1,28 @@
+# Fast 3-step 7B VRAM Smoke Test on Kaggle 2xT4
+# Launch: accelerate launch --num_processes=2 --mixed_precision=fp16 -m praxis.cli train --config configs/sft_7b_smoke_test.yaml
+model_name: "Qwen/Qwen2.5-7B"
+dataset_name: "darshvit20/praxis-sft-v2"
+max_train_samples: 32
+output_dir: "outputs/smoke-test-7b"
+push_to_hub: false
+
+use_qlora: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: "all-linear"
+
+max_seq_length: 2048
+packing: true
+assistant_only_loss: true
+max_steps: 3
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 2
+learning_rate: 1.5e-4
+gradient_checkpointing: true
+fp16: true
+bf16: false
+
+logging_steps: 1
+save_steps: 9999
+report_to: "none"

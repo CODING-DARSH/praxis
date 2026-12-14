@@ -1,0 +1,35 @@
+# Stage 1: SFT on Raw Qwen2.5-7B across Kaggle 2xT4
+# Launch: accelerate launch --num_processes=2 --mixed_precision=fp16 -m praxis.cli train --config configs/sft_kaggle_7b_base.yaml
+model_name: "Qwen/Qwen2.5-7B"
+dataset_name: "darshvit20/praxis-sft-v2"
+output_dir: "outputs/praxis-sft-7b-base"
+hub_model_id: "darshvit20/praxis-sft-7b-base"
+push_to_hub: true
+hub_strategy: "every_save"
+resume_from_checkpoint: null
+
+use_qlora: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: "all-linear"
+
+max_seq_length: 2048
+packing: true
+assistant_only_loss: true
+num_train_epochs: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 1.5e-4
+warmup_steps: 20
+lr_scheduler_type: "cosine"
+weight_decay: 0.01
+max_grad_norm: 1.0
+gradient_checkpointing: true
+fp16: true
+bf16: false
+
+logging_steps: 10
+save_steps: 50
+save_total_limit: 2
+report_to: "none"

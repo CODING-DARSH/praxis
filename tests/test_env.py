@@ -2,7 +2,14 @@
 
 from pathlib import Path
 from jinja2 import Template
-from praxis.data.prepare import _parse_python_tool_calls, adapt_xlam, to_trl_record
+from praxis.data.prepare import (
+    _parse_python_tool_calls,
+    adapt_glaive,
+    adapt_hermes,
+    adapt_xlam,
+    generate_praxis_native_trajectories,
+    to_trl_record,
+)
 from praxis.data.schema import Message, ToolCall, Trajectory
 from praxis.env.registry import parse_tool_calls
 from praxis.env.tasks import execution_reward, get_rl_tasks
@@ -142,3 +149,26 @@ def test_humaneval_extraction_and_execution() -> None:
     assert evaluate_humaneval_sample(prompt, fenced, test_code, "add") is True
     assert evaluate_humaneval_sample(prompt, body_only, test_code, "add") is True
     assert evaluate_humaneval_sample(prompt, wrong, test_code, "add") is False
+
+
+def test_glaive_hermes_and_native_adapters() -> None:
+    g_row = {
+        "system": 'SYSTEM: functions:\n{"name": "get_news", "description": "Get news", "parameters": {"type": "object", "properties": {"country": {"type": "string"}}}}',
+        "chat": 'USER: US news?\n\nASSISTANT: <functioncall> {"name": "get_news", "arguments": "{\\"country\\": \\"US\\"}"} <|endoftext|>\n\nFUNCTION RESPONSE: {"ok": true}\n\nASSISTANT: Here is US news. <|endoftext|>',
+    }
+    g_traj = adapt_glaive(g_row, 0)
+    assert g_traj is not None and g_traj.messages[1].tool_calls[0].name == "get_news"
+
+    h_row = {
+        "tools": '[{"type": "function", "function": {"name": "ping", "description": "Ping", "parameters": {}}}]',
+        "conversations": [
+            {"from": "human", "value": "Ping"},
+            {"from": "gpt", "value": '<tool_call>\n{"name": "ping", "arguments": {}}\n</tool_call>'},
+        ],
+    }
+    h_traj = adapt_hermes(h_row, 0)
+    assert h_traj is not None and h_traj.messages[1].tool_calls[0].name == "ping"
+
+    native = generate_praxis_native_trajectories(6)
+    assert len(native) == 6
+    assert any(t.has_recovery for t in native)
