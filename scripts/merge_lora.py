@@ -29,7 +29,7 @@ def merge_and_save(
     )
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
-        torch_dtype=torch_dtype,
+        dtype=torch_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
@@ -46,7 +46,7 @@ def merge_and_save(
 
     if push_to_hub:
         print(f"Pushing merged model to Hugging Face Hub: {push_to_hub}")
-        merged.push_to_hub(push_to_hub, safe_serialization=True)
+        merged.push_to_hub(push_to_hub)
         tokenizer.push_to_hub(push_to_hub)
 
     print("Done.")
