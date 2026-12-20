@@ -11,3 +11,4 @@ wandb/
 *.jsonl
 *.parquet
 .env
+frontend/node_modules/
