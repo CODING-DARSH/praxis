@@ -1,5 +1,7 @@
 # Praxis
 
+**Navigation:** [Overview](README.md) · [Benchmarks & Runtime Report](docs/BENCHMARKS.md)
+
 **Praxis** is a modular framework for post-training raw small language models (SLMs) into reliable, multi-step tool-using agents through **Supervised Fine-Tuning (SFT)**, **Group Relative Policy Optimization (GRPO)**, and **Entropy-Guided Counterfactual GRPO (`Praxis-EC`)** with learned context folding.
 
 ---
